@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ICE EE 440 : ENERGY DATALINK</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-deep: #050b14;
+            --panel-bg: #0a1322;
+            --neon-cyan: #00f0ff;
+            --neon-blue: #0047ff;
+            --neon-red: #ff003c;
+            --text-main: #e0f2fe;
+            --text-muted: #7dd3fc;
+            --border-tech: rgba(0, 240, 255, 0.3);
+            --border-light: rgba(0, 240, 255, 0.1);
+        }
+
+        body {
+            font-family: 'Chakra Petch', sans-serif;
+            background-color: var(--bg-deep);
+            background-image: 
+                linear-gradient(rgba(0, 240, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 240, 255, 0.03) 1px, transparent 1px);
+            background-size: 30px 30px;
+            margin: 0;
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* ---------------- HEADER ---------------- */
+        header {
+            background: linear-gradient(90deg, #020617 0%, #0a1322 100%);
+            border-bottom: 2px solid var(--neon-cyan);
+            padding: 15px 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 0 20px rgba(0, 240, 255, 0.1);
+        }
+
+        .header-left { display: flex; align-items: center; gap: 20px; }
+        
+        .logo { 
+            height: 50px; 
+            filter: drop-shadow(0 0 5px rgba(255,255,255,0.5));
+        }
+
+        header h1 {
+            margin: 0;
+            font-size: 1.5rem;
+            color: var(--text-main);
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            text-shadow: 0 0 10px rgba(0, 240, 255, 0.5);
+        }
+        .brand-text { color: var(--neon-cyan); font-weight: 700; }
+
+        .dept-tag {
+            font-weight: 600; 
+            font-size: 0.85rem; 
+            color: var(--text-muted);
+            border: 1px solid var(--neon-cyan);
+            padding: 5px 15px;
+            border-radius: 20px;
+            background: rgba(0, 240, 255, 0.05);
+            letter-spacing: 1px;
+        }
+
+        /* ---------------- LAYOUT ---------------- */
+        .container {
+            flex-grow: 1;
+            padding: 25px;
+            display: flex;
+            flex-direction: column;
+            gap: 25px;
+            max-width: 1600px;
+            margin: 0 auto;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        /* ---------------- CONTROL DECK (TOP) ---------------- */
+        .control-deck {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            background: var(--panel-bg);
+            border: 1px solid var(--border-tech);
+            border-radius: 8px;
+            padding: 25px;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.5), 0 5px 15px rgba(0, 240, 255, 0.05);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .control-deck::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0;
+            width: 30px; height: 3px;
+            background: var(--neon-cyan);
+        }
+
+        .control-group { display: flex; flex-direction: column; gap: 8px; }
+
+        label {
+            font-size: 0.85rem;
+            color: var(--neon-cyan);
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            display: flex;
+            align-items: center;
+        }
+
+        label::before {
+            content: '>';
+            margin-right: 8px;
+            color: var(--neon-red);
+        }
+
+        select, input[type="file"] {
+            width: 100%;
+            padding: 10px 15px;
+            background: #020617;
+            border: 1px solid var(--border-tech);
+            border-radius: 4px;
+            color: var(--text-main);
+            font-family: 'Chakra Petch', sans-serif;
+            font-size: 0.95rem;
+            transition: all 0.3s;
+            box-sizing: border-box;
+            cursor: pointer;
+        }
+
+        select:focus, input[type="file"]:focus {
+            outline: none;
+            border-color: var(--neon-cyan);
+            box-shadow: 0 0 10px rgba(0, 240, 255, 0.2);
+        }
+
+        /* Buttons */
+        .btn-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 8px;
+        }
+
+        .btn-ui {
+            padding: 10px;
+            background: #020617;
+            border: 1px solid var(--border-tech);
+            color: var(--text-muted);
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.8rem;
+            font-family: 'Chakra Petch', sans-serif;
+            text-transform: uppercase;
+            transition: all 0.2s;
+        }
+
+        .btn-ui:hover {
+            background: rgba(0, 240, 255, 0.1);
+            color: var(--neon-cyan);
+        }
+
+        .btn-ui.active {
+            background: var(--neon-cyan);
+            color: #000;
+            border-color: var(--neon-cyan);
+            box-shadow: 0 0 10px rgba(0, 240, 255, 0.4);
+        }
+
+        .btn-special {
+            width: 100%;
+            height: 100%;
+            padding: 12px;
+            background: rgba(0, 71, 255, 0.1);
+            border: 2px solid var(--neon-blue);
+            color: var(--text-main);
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 700;
+            font-size: 0.95rem;
+            font-family: 'Chakra Petch', sans-serif;
+            text-transform: uppercase;
+            transition: all 0.3s;
+            letter-spacing: 1px;
+        }
+
+        .btn-special:hover {
+            background: rgba(0, 71, 255, 0.3);
+            box-shadow: 0 0 15px rgba(0, 71, 255, 0.4);
+        }
+
+        .btn-special.active {
+            background: var(--neon-blue);
+            color: #fff;
+            box-shadow: 0 0 20px rgba(0, 71, 255, 0.6);
+            border-color: #fff;
+        }
+
+        /* ---------------- ANALYTICS CORE (CHART) ---------------- */
+        .analytics-core {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-tech);
+            border-radius: 8px;
+            padding: 25px;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        .stats-area {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+            margin-bottom: 20px;
+            background: #020617;
+            padding: 15px;
+            border-radius: 6px;
+            border: 1px solid rgba(255, 0, 60, 0.2);
+        }
+
+        .stat-box {
+            padding: 10px 20px;
+            border-left: 3px solid var(--neon-cyan);
+            background: rgba(0, 240, 255, 0.03);
+        }
+
+        .stat-label { 
+            font-size: 0.75rem; 
+            color: var(--text-muted); 
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        .stat-value { 
+            font-size: 1.6rem; 
+            font-weight: 700; 
+            color: var(--neon-cyan);
+            text-shadow: 0 0 8px rgba(0, 240, 255, 0.3);
+            margin-top: 5px;
+        }
+
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid var(--border-tech);
+        }
+
+        .section-title {
+            font-weight: 700; 
+            font-size: 1.3rem;
+            color: var(--neon-cyan);
+            text-transform: uppercase;
+        }
+
+        .section-subtitle {
+            font-size: 0.9rem; 
+            color: var(--neon-red);
+            font-weight: 600;
+        }
+
+        .chart-container {
+            position: relative;
+            min-height: 40vh;
+            width: 100%;
+        }
+
+        /* ---------------- DATA MATRIX (TABLE) ---------------- */
+        .data-matrix {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-tech);
+            border-radius: 8px;
+            padding: 25px;
+            display: none; /* ซ่อนไว้ก่อนจนกว่าจะอัพไฟล์ */
+            flex-direction: column;
+        }
+
+        .matrix-controls {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        /* Checkbox Styles */
+        .toggle-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            background: #020617;
+            padding: 15px;
+            border-radius: 6px;
+            border: 1px dashed var(--border-tech);
+            margin-bottom: 20px;
+        }
+
+        .toggle-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+            color: var(--text-main);
+            cursor: pointer;
+            user-select: none;
+            background: rgba(0, 240, 255, 0.05);
+            padding: 5px 12px;
+            border-radius: 4px;
+            border: 1px solid var(--border-light);
+            transition: all 0.2s;
+        }
+
+        .toggle-label:hover {
+            border-color: var(--neon-cyan);
+            background: rgba(0, 240, 255, 0.1);
+        }
+
+        .toggle-label input[type="checkbox"] {
+            accent-color: var(--neon-cyan);
+            width: 16px;
+            height: 16px;
+            cursor: pointer;
+        }
+
+        /* Table Styles */
+        .table-wrapper {
+            max-height: 500px;
+            overflow-y: auto;
+            overflow-x: auto;
+            border: 1px solid var(--border-tech);
+            border-radius: 4px;
+            background: #020617;
+        }
+
+        /* Custom Scrollbar for table */
+        .table-wrapper::-webkit-scrollbar { width: 8px; height: 8px; }
+        .table-wrapper::-webkit-scrollbar-track { background: #020617; }
+        .table-wrapper::-webkit-scrollbar-thumb { background: var(--neon-cyan); border-radius: 4px; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: center;
+            font-size: 0.9rem;
+        }
+
+        thead {
+            position: sticky;
+            top: 0;
+            background: rgba(10, 19, 34, 0.95);
+            backdrop-filter: blur(5px);
+            z-index: 10;
+        }
+
+        th {
+            padding: 12px 15px;
+            color: var(--neon-cyan);
+            font-weight: 600;
+            border-bottom: 2px solid var(--neon-cyan);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            white-space: nowrap;
+        }
+
+        td {
+            padding: 10px 15px;
+            color: var(--text-muted);
+            border-bottom: 1px solid var(--border-light);
+            white-space: nowrap;
+        }
+
+        tr:hover td {
+            background: rgba(0, 240, 255, 0.05);
+            color: var(--text-main);
+        }
+
+        @media (max-width: 900px) { 
+            .control-deck { grid-template-columns: 1fr; }
+            .stats-area { grid-template-columns: 1fr; }
+            .section-header { flex-direction: column; align-items: flex-start; gap: 10px; }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="header-left">
+        <img src="https://i.postimg.cc/k4FkBmTD/message-Image-1769423660666.jpg" alt="Logo" class="logo">
+        <h1><span class="brand-text">ICE EE 440</span> // SYSTEM CORE</h1>
+    </div>
+    <div class="dept-tag">DEPT. OF ENERGY ENGINEERING</div>
+</header>
+
+<div class="container">
+    <div class="control-deck">
+        <div class="control-group">
+            <label>DATASTREAM INPUT (.CSV)</label>
+            <input type="file" id="csvFile" accept=".csv">
+        </div>
+
+        <div class="control-group">
+            <label>X-AXIS PARAMETER</label>
+            <select id="xAxis"><option value="">AWAITING DATALINK...</option></select>
+        </div>
+
+        <div class="control-group">
+            <label>Y-AXIS PARAMETER</label>
+            <select id="yAxis"><option value="">AWAITING DATALINK...</option></select>
+        </div>
+
+        <div class="control-group">
+            <label>SEQUENCE ALIGNMENT</label>
+            <div class="btn-grid">
+                <button id="sortNone" class="btn-ui active">RAW</button>
+                <button id="sortAsc" class="btn-ui">ASC</button>
+                <button id="sortDesc" class="btn-ui">DESC</button>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <label style="color: var(--neon-blue);">ADVANCED PROTOCOL</label>
+            <button id="lfBtn" class="btn-special">EXECUTE LOAD FACTOR</button>
+        </div>
+    </div>
+
+    <div class="analytics-core">
+        <div id="statsDisplay" class="stats-area" style="display: none;">
+            <div class="stat-box">
+                <div class="stat-label">MEAN POWER OUTPUT (AVG)</div>
+                <div id="avgVal" class="stat-value">-</div>
+            </div>
+            <div class="stat-box" style="border-left-color: var(--neon-red);">
+                <div class="stat-label">PEAK POWER LEVEL (MAX)</div>
+                <div id="peakVal" class="stat-value" style="color: var(--neon-red); text-shadow: 0 0 8px rgba(255,0,60,0.3);">-</div>
+            </div>
+            <div class="stat-box" style="border-left-color: var(--neon-blue);">
+                <div class="stat-label">SYSTEM LOAD FACTOR</div>
+                <div id="lfVal" class="stat-value" style="color: var(--neon-blue); text-shadow: 0 0 8px rgba(0,71,255,0.4);">-</div>
+            </div>
+        </div>
+
+        <div class="section-header">
+            <div class="section-title" id="fileTitle">VISUALIZATION MATRIX STANDBY</div>
+            <div class="section-subtitle" id="rowCount">SYSTEM READY FOR PARAMETERS...</div>
+        </div>
+        
+        <div class="chart-container">
+            <canvas id="myChart"></canvas>
+        </div>
+    </div>
+
+    <div class="data-matrix" id="dataMatrixSection">
+        <div class="section-header">
+            <div class="section-title">DATALOG MATRIX <span style="font-size: 0.8rem; color: var(--text-muted); text-transform: none; font-weight: 400;">(Scroll to view all)</span></div>
+        </div>
+        
+        <div class="matrix-controls">
+            <button id="selectAllBtn" class="btn-ui" style="width: 120px;">SELECT ALL</button>
+            <button id="clearAllBtn" class="btn-ui" style="width: 120px;">CLEAR ALL</button>
+        </div>
+
+        <div class="toggle-group" id="columnToggles">
+            </div>
+
+        <div class="table-wrapper">
+            <table id="dataTable">
+                <thead id="dataHead"></thead>
+                <tbody id="dataBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    // -------------------------------------------------------------------
+    // VARIABLES & LOGIC (รวมของเดิมและส่วนของ Table ที่เพิ่มมาใหม่)
+    // -------------------------------------------------------------------
+    let rawData = [];
+    let currentSort = 'none';
+    let lfMode = false;
+    let myChart = null;
+
+    // ตัวแปรสำหรับ Table
+    let allHeaders = [];
+    let selectedColumns = [];
+
+    document.getElementById('csvFile').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        
+        document.getElementById('fileTitle').innerText = "// DATALINK: " + file.name;
+        
+        Papa.parse(file, {
+            header: true,
+            skipEmptyLines: 'greedy',
+            dynamicTyping: true,
+            complete: function(results) {
+                rawData = results.data.filter(row => Object.values(row).some(v => v !== null && v !== ""));
+                document.getElementById('rowCount').innerText = `DATA POINTS DETECTED: ${rawData.length}`;
+                
+                // เริ่มทำงานส่วน Graph
+                initSelectors(results.meta.fields);
+                
+                // เริ่มทำงานส่วน Table
+                allHeaders = results.meta.fields;
+                selectedColumns = [...allHeaders]; // ค่าเริ่มต้นเลือกทุกคอลัมน์
+                document.getElementById('dataMatrixSection').style.display = 'flex'; // แสดงตาราง
+                renderToggles();
+                renderTable();
+            }
+        });
+    });
+
+    // ==========================================
+    // ส่วนควบคุม กราฟ (GRAPH LOGIC - เดิม)
+    // ==========================================
+    function initSelectors(headers) {
+        const xSel = document.getElementById('xAxis');
+        const ySel = document.getElementById('yAxis');
+        xSel.innerHTML = ySel.innerHTML = '<option value="">-- SELECT PARAMETER --</option>';
+        headers.forEach(h => {
+            xSel.add(new Option(h, h));
+            ySel.add(new Option(h, h));
+        });
+    }
+
+    function renderGraph() {
+        const xKey = document.getElementById('xAxis').value;
+        const yKey = document.getElementById('yAxis').value;
+        if (!xKey || !yKey || rawData.length === 0) return;
+
+        let mappedData = rawData.map(row => ({
+            x: row[xKey],
+            y: parseFloat(row[yKey]) || 0
+        })).filter(d => d.y !== 0);
+
+        if (currentSort === 'asc') mappedData.sort((a, b) => a.y - b.y);
+        else if (currentSort === 'desc') mappedData.sort((a, b) => b.y - a.y);
+
+        const labels = mappedData.map(d => d.x);
+        const values = mappedData.map(d => d.y);
+
+        if (lfMode) {
+            const sum = values.reduce((a, b) => a + b, 0);
+            const avg = sum / values.length;
+            const peak = Math.max(...values);
+            const lf = peak === 0 ? 0 : (avg / peak);
+            
+            document.getElementById('statsDisplay').style.display = 'grid';
+            document.getElementById('avgVal').innerText = avg.toFixed(3);
+            document.getElementById('peakVal').innerText = peak.toFixed(3);
+            document.getElementById('lfVal').innerText = (lf * 100).toFixed(2) + ' %';
+        } else {
+            document.getElementById('statsDisplay').style.display = 'none';
+        }
+
+        if (myChart) myChart.destroy();
+        const ctx = document.getElementById('myChart').getContext('2d');
+        
+        const gradient = ctx.createLinearGradient(0, 0, 0, 400);
+        gradient.addColorStop(0, 'rgba(0, 240, 255, 0.4)');
+        gradient.addColorStop(1, 'rgba(0, 240, 255, 0.0)');
+
+        myChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: yKey + ' SIGNAL',
+                    data: values,
+                    borderColor: '#00f0ff',
+                    borderWidth: 2,
+                    fill: true,
+                    backgroundColor: gradient,
+                    tension: 0.1, 
+                    pointRadius: 1,
+                    pointHoverRadius: 5,
+                    pointBackgroundColor: '#00f0ff',
+                    pointBorderColor: '#fff'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { labels: { color: '#e0f2fe', font: { family: "'Chakra Petch', sans-serif" } } }
+                },
+                scales: {
+                    y: { 
+                        beginAtZero: false, 
+                        grid: { color: 'rgba(0, 240, 255, 0.1)' },
+                        ticks: { color: '#7dd3fc', font: { family: "'Chakra Petch', sans-serif" } }
+                    },
+                    x: { 
+                        grid: { color: 'rgba(0, 240, 255, 0.05)' },
+                        ticks: { color: '#7dd3fc', font: { family: "'Chakra Petch', sans-serif" } }
+                    }
+                }
+            }
+        });
+    }
+
+    const sortBtns = {
+        none: document.getElementById('sortNone'),
+        asc: document.getElementById('sortAsc'),
+        desc: document.getElementById('sortDesc')
+    };
+
+    Object.keys(sortBtns).forEach(key => {
+        sortBtns[key].addEventListener('click', () => {
+            currentSort = key;
+            Object.values(sortBtns).forEach(b => b.classList.remove('active'));
+            sortBtns[key].classList.add('active');
+            renderGraph();
+        });
+    });
+
+    document.getElementById('lfBtn').addEventListener('click', function() {
+        lfMode = !lfMode;
+        this.classList.toggle('active');
+        renderGraph();
+    });
+
+    document.getElementById('xAxis').onchange = renderGraph;
+    document.getElementById('yAxis').onchange = renderGraph;
+
+    // ==========================================
+    // ส่วนควบคุม ตาราง (TABLE LOGIC - ใหม่)
+    // ==========================================
+    function renderToggles() {
+        const container = document.getElementById('columnToggles');
+        container.innerHTML = ''; // ล้างของเดิม
+
+        allHeaders.forEach(header => {
+            const label = document.createElement('label');
+            label.className = 'toggle-label';
+
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.value = header;
+            checkbox.checked = selectedColumns.includes(header);
+
+            // เมื่อ Checkbox ถูกเปลี่ยน
+            checkbox.addEventListener('change', (e) => {
+                if (e.target.checked) {
+                    selectedColumns.push(header);
+                } else {
+                    selectedColumns = selectedColumns.filter(col => col !== header);
+                }
+                // จัดเรียงลำดับคอลัมน์ให้ตรงกับไฟล์ต้นฉบับเสมอ
+                selectedColumns.sort((a, b) => allHeaders.indexOf(a) - allHeaders.indexOf(b));
+                renderTable(); // วาดตารางใหม่
+            });
+
+            label.appendChild(checkbox);
+            label.appendChild(document.createTextNode(' ' + header));
+            container.appendChild(label);
+        });
+    }
+
+    function renderTable() {
+        const thead = document.getElementById('dataHead');
+        const tbody = document.getElementById('dataBody');
+        
+        thead.innerHTML = '';
+        tbody.innerHTML = '';
+
+        // 1. สร้างส่วนหัวตาราง (Thead)
+        const trHead = document.createElement('tr');
+        
+        // คอลัมน์ลำดับที่ (Index)
+        const thIndex = document.createElement('th');
+        thIndex.innerText = 'ลำดับที่ (INDEX)';
+        trHead.appendChild(thIndex);
+        
+        // คอลัมน์อื่นๆ ที่ถูกเลือก
+        selectedColumns.forEach(col => {
+            const th = document.createElement('th');
+            th.innerText = col;
+            trHead.appendChild(th);
+        });
+        thead.appendChild(trHead);
+
+        // 2. สร้างส่วนข้อมูล (Tbody)
+        rawData.forEach((row, index) => {
+            const tr = document.createElement('tr');
+            
+            // ใส่ข้อมูลลำดับที่
+            const tdIndex = document.createElement('td');
+            tdIndex.innerText = index + 1;
+            tr.appendChild(tdIndex);
+
+            // ใส่ข้อมูลตามคอลัมน์ที่เลือก
+            selectedColumns.forEach(col => {
+                const td = document.createElement('td');
+                // จัดการค่าว่าง
+                td.innerText = (row[col] !== null && row[col] !== undefined) ? row[col] : '-';
+                tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+        });
+    }
+
+    // ปุ่ม เลือกทั้งหมด (Select All)
+    document.getElementById('selectAllBtn').addEventListener('click', () => {
+        selectedColumns = [...allHeaders];
+        renderToggles();
+        renderTable();
+    });
+
+    // ปุ่ม ล้างทั้งหมด (Clear All)
+    document.getElementById('clearAllBtn').addEventListener('click', () => {
+        selectedColumns = [];
+        renderToggles();
+        renderTable();
+    });
+
+</script>
+</body>
+</html>

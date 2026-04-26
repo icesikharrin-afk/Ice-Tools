@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Solar Calculation - Clear Space</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700&family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+    
+    <style>
+        /* ธีม Space แต่สว่างขึ้นและชัดเจนขึ้น */
+        body { 
+            font-family: 'Poppins', sans-serif; 
+            margin: 0; padding: 0; 
+            background: #0f172a; 
+            background-image: radial-gradient(circle at top center, #1e293b 0%, #020617 100%);
+            color: #f8fafc;
+            overflow-x: hidden;
+        }
+        
+        .stars-bg {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1;
+            background: transparent url('https://www.transparenttextures.com/patterns/stardust.png') repeat;
+            opacity: 0.8; animation: drift 150s linear infinite;
+        }
+        @keyframes drift { from { background-position: 0 0; } to { background-position: -1000px 500px; } }
+
+        .header { 
+            background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(10px);
+            border-bottom: 2px solid rgba(56, 189, 248, 0.4);
+            padding: 15px 40px; display: flex; justify-content: space-between; align-items: center; 
+            box-shadow: 0 4px 25px rgba(0,0,0,0.6);
+        }
+        .header h2 { margin: 0; font-family: 'Montserrat', sans-serif; color: #38bdf8; text-shadow: 0 0 10px rgba(56, 189, 248, 0.6); }
+        .realtime-clock { font-size: 1.2em; font-weight: 600; color: #bae6fd; text-shadow: 0 0 8px rgba(186, 230, 253, 0.6); }
+        
+        .tabs { display: flex; justify-content: center; margin-top: 25px; gap: 15px; }
+        .tab-btn { 
+            background: rgba(255, 255, 255, 0.1); color: #cbd5e1; 
+            border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; 
+            cursor: pointer; padding: 12px 25px; transition: 0.3s; font-size: 16px; 
+            backdrop-filter: blur(5px);
+        }
+        .tab-btn:hover { background: rgba(56, 189, 248, 0.2); color: #fff; border-color: #38bdf8; }
+        .tab-btn.active { 
+            background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%); 
+            color: white; border-color: transparent; font-weight: bold; 
+            box-shadow: 0 0 20px rgba(14, 165, 233, 0.6); 
+        }
+        
+        .tab-content { 
+            display: none; padding: 30px; margin: 20px auto; max-width: 1100px;
+            background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(15px);
+            border: 1px solid rgba(255,255,255,0.2); border-radius: 15px; 
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+        }
+        .tab-content.active { display: block; animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .result-box { 
+            background: rgba(0, 0, 0, 0.4); border-left: 5px solid #38bdf8; 
+            padding: 15px 25px; margin-top: 20px; border-radius: 0 8px 8px 0;
+            box-shadow: inset 0 0 20px rgba(56,189,248,0.05);
+        }
+        .result-box p { margin: 8px 0; font-size: 1.15em; color: #e2e8f0; }
+        .highlight { color: #38bdf8; font-weight: bold; text-shadow: 0 0 8px rgba(56,189,248,0.6); }
+        .highlight-sun { color: #fbbf24; font-weight: bold; text-shadow: 0 0 8px rgba(251, 191, 36, 0.6); }
+        
+        .canvas-container { 
+            width: 100%; height: 500px; margin-top: 20px; 
+            border-radius: 12px; overflow: hidden; 
+            border: 2px solid rgba(56, 189, 248, 0.4); 
+            background: #0b1120; cursor: grab; 
+            box-shadow: inset 0 0 60px rgba(0,0,0,0.8), 0 0 20px rgba(56,189,248,0.2);
+        }
+        .canvas-container:active { cursor: grabbing; }
+
+        .input-group { margin-bottom: 20px; }
+        .input-group label { display: block; margin-bottom: 8px; color: #cbd5e1; }
+        .input-group input { padding: 12px; width: 100%; max-width: 320px; background: rgba(0,0,0,0.5); border: 1px solid #0ea5e9; color: white; border-radius: 6px; outline: none; transition: 0.3s; font-size: 16px; box-sizing: border-box; }
+        .input-group input:focus { box-shadow: 0 0 15px rgba(14, 165, 233, 0.6); border-color: #38bdf8; }
+        
+        /* สไตล์สำหรับช่อง Input ที่แก้ไขไม่ได้ */
+        .input-group input[readonly] { background: rgba(0,0,0,0.3); border-color: #475569; color: #94a3b8; cursor: not-allowed; }
+
+        button.calc-btn { background: linear-gradient(135deg, #fcd34d 0%, #f59e0b 100%); color: #000; border: none; padding: 12px 25px; cursor: pointer; border-radius: 6px; font-weight: bold; font-size: 16px; transition: 0.3s; }
+        button.calc-btn:hover { box-shadow: 0 0 20px rgba(245, 158, 11, 0.7); transform: translateY(-2px); }
+
+        /* แผงควบคุมใหม่ในหน้า 2 */
+        .control-panel {
+            background: rgba(0,0,0,0.3); padding: 15px 25px; border-radius: 8px; margin-bottom: 20px;
+            border: 1px solid rgba(56, 189, 248, 0.3);
+        }
+        .radio-group label { margin-right: 20px; cursor: pointer; font-size: 1.1em; }
+        .custom-inputs { display: none; gap: 15px; margin-top: 15px; flex-wrap: wrap; align-items: flex-end; }
+        .custom-inputs .input-item { display: flex; flex-direction: column; width: calc(20% - 15px); min-width: 140px; }
+        .custom-inputs input { padding: 10px; background: rgba(0,0,0,0.5); border: 1px solid #0ea5e9; color: white; border-radius: 6px; outline: none; }
+        .custom-inputs input[readonly] { background: rgba(0,0,0,0.3); border-color: #475569; color: #94a3b8; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+    <div class="stars-bg"></div>
+
+    <div class="header">
+        <div style="display: flex; align-items: center; gap: 15px;">
+            <img src="https://i.postimg.cc/k4FkBmTD/message-Image-1769423660666.jpg" alt="Logo" style="height: 55px; border-radius: 8px; box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);">
+            <div style="display: flex; flex-direction: column;">
+                <h2>🌌 Space Solar Calculation</h2>
+                <span style="color: #cbd5e1; font-size: 0.95em; font-weight: 600; letter-spacing: 1px; margin-top: 2px;">ICE EE-440-KMUTT</span>
+            </div>
+        </div>
+        <div class="realtime-clock" id="clock">--/--/---- --:--:--</div>
+    </div>
+
+    <div class="tabs">
+        <button class="tab-btn active" onclick="openTab(event, 'Tab1')">1. วงโคจรโลก 3 มิติ</button>
+        <button class="tab-btn" onclick="openTab(event, 'Tab2')">2. โดมท้องฟ้าและทิศ (3D)</button>
+        <button class="tab-btn" onclick="openTab(event, 'Tab3')">3. คำนวณ Solar Time</button>
+    </div>
+
+    <div id="Tab1" class="tab-content active">
+        <h3>ตำแหน่งโลกและดวงอาทิตย์ (3D Orbit)</h3>
+        <p style="color:#94a3b8;">จำลองการโคจรโดยระนาบวงโคจรเอียงในอวกาศ พร้อมแกนโลกเอียง 23.45°</p>
+        
+        <div class="input-group" style="max-width: 320px;">
+            <label>เลือกวันที่ (วัน/เดือน/ปี):</label>
+            <input type="date" id="t1Date">
+        </div>
+
+        <div class="result-box">
+            <p>Day of the Year (n): <span class="highlight" id="dayOfYearDisp"></span></p>
+            <p>มุม Declination Angle: <span class="highlight" id="decAngleDisp"></span> องศา</p>
+        </div>
+        <div id="orbit3d" class="canvas-container"></div>
+    </div>
+
+    <div id="Tab2" class="tab-content">
+        <h3>ตำแหน่งดวงอาทิตย์บนโดมท้องฟ้าพร้อมเส้นทางโคจร (Sun Path)</h3>
+        
+        <div class="control-panel">
+            <div class="radio-group">
+                <label><input type="radio" name="locationMode" value="KMUTT" checked onchange="toggleMode()"> 📍 มจธ. (KMUTT)</label>
+                <label><input type="radio" name="locationMode" value="Custom" onchange="toggleMode()"> 🌍 กำหนดค่าเอง</label>
+            </div>
+            
+            <div id="customInputs" class="custom-inputs">
+                <div class="input-item">
+                    <label>Latitude</label>
+                    <input type="number" id="cLat" value="13.65" step="0.01">
+                </div>
+                <div class="input-item">
+                    <label>Date (วัน/เดือน/ปี)</label>
+                    <input type="date" id="cDate" onchange="updateDayOfYear('cDate', 'cN')">
+                </div>
+                <div class="input-item">
+                    <label>Day of Year (n)</label>
+                    <input type="number" id="cN" value="80" readonly>
+                </div>
+                <div class="input-item">
+                    <label>Local Meridian</label>
+                    <input type="number" id="cLocal" value="100.49" step="0.01">
+                </div>
+                <div class="input-item">
+                    <label>Standard Meridian</label>
+                    <input type="number" id="cSt" value="105" step="0.01">
+                </div>
+                <div class="input-item" style="min-width: 200px;">
+                    <label>Time Mode</label>
+                    <select id="timeMode" onchange="toggleTimeInput()" style="padding: 10px; background: rgba(0,0,0,0.5); border: 1px solid #0ea5e9; color: white; border-radius: 6px;">
+                        <option value="Realtime">เวลาปัจจุบัน (Real-time)</option>
+                        <option value="Manual">กำหนดเวลาเอง (Manual)</option>
+                    </select>
+                </div>
+                <div class="input-item" id="timeInputContainer" style="display: none;">
+                    <label>Standard Time (HH:mm:ss)</label>
+                    <input type="time" id="cTime" value="12:00" step="1">
+                </div>
+                
+                <button class="calc-btn" onclick="applyCustomData()" style="padding: 10px 20px;">OK สร้างโดม</button>
+            </div>
+        </div>
+
+        <div class="result-box">
+            <p>มุม Altitude (มุมเงย, αs): <span id="altDisp" class="highlight"></span> องศา</p>
+            <p>มุม Azimuth (มุมทิศ, γs): <span id="aziDisp" class="highlight"></span> องศา <span style="font-size:0.8em; color:#94a3b8;">(อ้างอิง: ทิศใต้=0°, ทิศตะวันตกเป็นบวก)</span></p>
+            <hr style="border-color: rgba(255,255,255,0.2);">
+            <p>มุม Sunset Hour Angle (ครึ่งวัน, ωs): <span id="wsDisp" class="highlight"></span> องศา</p>
+            <p>ระยะเวลาที่มีแสงอาทิตย์ (Daylight, N): <span id="daylightDisp" class="highlight-sun"></span> ชั่วโมง</p>
+        </div>
+        <div id="sky3d" class="canvas-container"></div>
+    </div>
+
+    <div id="Tab3" class="tab-content">
+        <h3>หาเวลา Solar Noon และคำนวณ Solar Time</h3>
+        <p style="color:#94a3b8;">อ้างอิงสูตร: Solar Time = Standard Time + (E/60) - 4(Lst - Llocal)/60 <br> *หมายเหตุ: ซีกโลกตะวันออก (Eastern) ใช้เครื่องหมายลบหน้าพจน์เมริเดียน</p>
+        
+        <div class="input-group" style="display: flex; gap: 15px; max-width: 320px;">
+            <div style="flex: 1;">
+                <label>Date (วัน/เดือน/ปี):</label>
+                <input type="date" id="t3Date" onchange="updateDayOfYear('t3Date', 't3N'); calculateSolarNoon();" style="width: 100%;">
+            </div>
+            <div style="flex: 1;">
+                <label>Day of Year (n):</label>
+                <input type="number" id="t3N" readonly style="width: 100%;">
+            </div>
+        </div>
+        
+        <div class="input-group">
+            <label>Standard Time (เวลามาตรฐาน):</label>
+            <input type="time" id="t3Time" value="12:00" step="1" onchange="calculateSolarNoon()"> 
+        </div>
+
+        <div class="input-group">
+            <label>เส้นเมอริเดียนที่ต้องการทราบ (L local):</label>
+            <input type="number" id="lLocal" value="100.49" step="0.01"> 
+        </div>
+        <div class="input-group">
+            <label>เส้นเมอริเดียนมาตรฐาน (L st):</label>
+            <input type="number" id="lSt" value="105" step="0.01">
+        </div>
+        <button class="calc-btn" onclick="calculateSolarNoon()">คำนวณเวลา</button>
+
+        <div class="result-box" style="margin-top: 30px;">
+            <p>Equation of Time (E) ของวันที่เลือก: <span id="eotDisp" class="highlight"></span> นาที</p>
+            <p>เวลาที่เกิดเที่ยงวันสุริยะ (Solar Noon): <span id="solarNoonDisp" class="highlight-sun">--:--:--</span></p>
+            <hr style="border-color: rgba(255,255,255,0.2);">
+            <p>เวลาสุริยะ (Solar Time) ที่ตรงกับเวลาที่คุณกรอก: <br><span id="solarTimeDisp" class="highlight" style="font-size: 1.6em;">--:--:--</span></p>
+        </div>
+    </div>
+
+    <script>
+        function openTab(evt, tabName) {
+            let i, tabcontent, tablinks;
+            tabcontent = document.getElementsByClassName("tab-content");
+            for (i = 0; i < tabcontent.length; i++) { tabcontent[i].style.display = "none"; }
+            tablinks = document.getElementsByClassName("tab-btn");
+            for (i = 0; i < tablinks.length; i++) { tablinks[i].className = tablinks[i].className.replace(" active", ""); }
+            document.getElementById(tabName).style.display = "block";
+            evt.currentTarget.className += " active";
+            setTimeout(() => { window.dispatchEvent(new Event('resize')); }, 20);
+        }
+
+        const deg2rad = (deg) => deg * (Math.PI / 180);
+        const rad2deg = (rad) => rad * (180 / Math.PI);
+
+        function getDayOfYear(dateObj) {
+            const start = new Date(dateObj.getFullYear(), 0, 0);
+            const diff = (dateObj - start) + ((start.getTimezoneOffset() - dateObj.getTimezoneOffset()) * 60 * 1000);
+            return Math.floor(diff / (1000 * 60 * 60 * 24));
+        }
+
+        function updateDayOfYear(dateInputId, targetNInputId) {
+            const dateVal = document.getElementById(dateInputId).value;
+            if(dateVal) {
+                const selectedDate = new Date(dateVal);
+                document.getElementById(targetNInputId).value = getDayOfYear(selectedDate);
+            }
+        }
+
+        let currentMode = 'KMUTT';
+        let actLat = 13.65;
+        let actLocal = 100.49;
+        let actSt = 105;
+        let actN = getDayOfYear(new Date()); 
+        let manualTimeDecimal = -1; 
+
+        function toggleTimeInput() {
+            const tMode = document.getElementById('timeMode').value;
+            const timeContainer = document.getElementById('timeInputContainer');
+            if (tMode === 'Manual') {
+                timeContainer.style.display = 'flex';
+            } else {
+                timeContainer.style.display = 'none';
+                manualTimeDecimal = -1; 
+            }
+        }
+
+        function toggleMode() {
+            const mode = document.querySelector('input[name="locationMode"]:checked').value;
+            currentMode = mode;
+            if (mode === 'Custom') {
+                document.getElementById('customInputs').style.display = 'flex';
+                const todayStr = new Date().toISOString().split('T')[0];
+                document.getElementById('cDate').value = todayStr;
+                updateDayOfYear('cDate', 'cN');
+                toggleTimeInput(); 
+            } else {
+                document.getElementById('customInputs').style.display = 'none';
+                actLat = 13.65; actLocal = 100.49; actSt = 105; 
+                actN = getDayOfYear(new Date());
+                manualTimeDecimal = -1; 
+                document.getElementById('timeMode').value = 'Realtime'; 
+                updateGroundCompass('KMUTT, Bangkok', actLat, actLocal);
+                lastDrawnN = null; 
+            }
+        }
+
+        function applyCustomData() {
+            actLat = parseFloat(document.getElementById('cLat').value);
+            actN = parseInt(document.getElementById('cN').value);
+            actLocal = parseFloat(document.getElementById('cLocal').value);
+            actSt = parseFloat(document.getElementById('cSt').value);
+            
+            const tMode = document.getElementById('timeMode').value;
+            if (tMode === 'Manual') {
+                const timeVal = document.getElementById('cTime').value; 
+                if(timeVal) {
+                    const parts = timeVal.split(':');
+                    const h = parseInt(parts[0]) || 0;
+                    const m = parseInt(parts[1]) || 0;
+                    const s = parseInt(parts[2]) || 0;
+                    manualTimeDecimal = h + (m / 60) + (s / 3600);
+                } else {
+                    manualTimeDecimal = -1; 
+                }
+            } else {
+                manualTimeDecimal = -1;
+            }
+
+            updateGroundCompass('Custom Location', actLat, actLocal);
+            lastDrawnN = null; 
+        }
+
+        const scene1 = new THREE.Scene();
+        const camera1 = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
+        const renderer1 = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+        const container1 = document.getElementById('orbit3d');
+        renderer1.setSize(container1.clientWidth, container1.clientHeight);
+        renderer1.setPixelRatio(window.devicePixelRatio);
+        container1.appendChild(renderer1.domElement);
+        
+        const controls1 = new THREE.OrbitControls(camera1, renderer1.domElement);
+        camera1.position.set(0, 30, 80); 
+        controls1.enableDamping = true;
+        
+        scene1.add(new THREE.AmbientLight(0x777788, 2.0));
+        const sunLight1 = new THREE.PointLight(0xffeedd, 3.5, 300);
+        scene1.add(sunLight1);
+
+        const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(5, 32, 32), new THREE.MeshBasicMaterial({ color: 0xffbb00 }));
+        scene1.add(sunMesh);
+
+        const orbitPlaneGroup = new THREE.Group();
+        const earthGroup = new THREE.Group();
+        const earthMesh = new THREE.Mesh(new THREE.SphereGeometry(2, 32, 32), new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3, metalness: 0.2 }));
+        earthGroup.add(earthMesh);
+        
+        const axisLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -4, 0), new THREE.Vector3(0, 4, 0)]), new THREE.LineBasicMaterial({ color: 0xff007f, linewidth: 3 }));
+        earthGroup.add(axisLine);
+        earthGroup.rotation.z = deg2rad(23.45);
+        orbitPlaneGroup.add(earthGroup);
+
+        const orbitPathCurve = new THREE.EllipseCurve(0, 0, 40, 30, 0, 2 * Math.PI, false, 0);
+        const orbitLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(orbitPathCurve.getPoints(120)), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 }));
+        orbitLine.rotation.x = Math.PI / 2;
+        orbitPlaneGroup.add(orbitLine);
+
+        orbitPlaneGroup.rotation.x = deg2rad(15); 
+        orbitPlaneGroup.rotation.z = deg2rad(-10);
+        scene1.add(orbitPlaneGroup);
+
+        const scene2 = new THREE.Scene();
+        const camera2 = new THREE.PerspectiveCamera(50, 1, 0.1, 1000);
+        const renderer2 = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+        const container2 = document.getElementById('sky3d');
+        renderer2.setSize(container2.clientWidth, container2.clientHeight);
+        renderer2.setPixelRatio(window.devicePixelRatio);
+        container2.appendChild(renderer2.domElement);
+
+        const controls2 = new THREE.OrbitControls(camera2, renderer2.domElement);
+        camera2.position.set(0, 15, 35);
+        controls2.enableDamping = true;
+        
+        scene2.add(new THREE.AmbientLight(0xffffff, 1.2)); 
+
+        const domeMesh = new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.SphereGeometry(20, 24, 12, 0, Math.PI*2, 0, Math.PI/2)), new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35 }));
+        scene2.add(domeMesh);
+
+        let groundMesh;
+        function updateGroundCompass(locationName, lat, lon) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1024; canvas.height = 1024;
+            const ctx = canvas.getContext('2d');
+            
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.8)'; ctx.fillRect(0, 0, 1024, 1024);
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)'; ctx.lineWidth = 3; ctx.setLineDash([10, 15]);
+            ctx.beginPath(); ctx.arc(512, 512, 380, 0, Math.PI*2); ctx.stroke();
+            
+            ctx.setLineDash([]); ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(512, 512, 180, 0, Math.PI*2); ctx.stroke();
+            
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)'; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(512, 132); ctx.lineTo(512, 892); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(132, 512); ctx.lineTo(892, 512); ctx.stroke();
+
+            ctx.font = 'bold 45px Poppins, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillStyle = '#ef4444'; ctx.fillText('N (North)', 512, 80); 
+            ctx.fillStyle = '#38bdf8'; ctx.fillText('S (South)', 512, 944);
+            ctx.fillText('E (East)', 920, 512); ctx.fillText('W (West)', 104, 512);
+
+            ctx.fillStyle = '#f59e0b'; ctx.font = 'bold 24px Poppins, sans-serif';
+            ctx.fillText(`📍 ${locationName}`, 512, 545);
+            ctx.font = '20px Poppins, sans-serif';
+            ctx.fillText(`(Lat ${lat.toFixed(2)}°, Lon ${lon.toFixed(2)}°)`, 512, 575);
+            
+            ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(512, 512, 8, 0, Math.PI*2); ctx.fill(); 
+
+            if(groundMesh) scene2.remove(groundMesh);
+            groundMesh = new THREE.Mesh(new THREE.CircleGeometry(20, 64), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, opacity: 0.9 }));
+            groundMesh.rotation.x = -Math.PI / 2;
+            scene2.add(groundMesh);
+        }
+        updateGroundCompass('KMUTT, Bangkok', 13.65, 100.49);
+
+        const skySunGroup = new THREE.Group();
+        const skySunMesh = new THREE.Mesh(new THREE.SphereGeometry(1.8, 32, 32), new THREE.MeshBasicMaterial({ color: 0xffcc00 }));
+        skySunGroup.add(skySunMesh);
+        const skySunLight = new THREE.PointLight(0xffdd44, 3, 100);
+        skySunGroup.add(skySunLight);
+        scene2.add(skySunGroup);
+
+        let currentAlt = 0; let currentAzi = 0;
+        let sunPathLine = null;
+        let lastDrawnN = null; 
+
+        function drawSunPath(lat, dec) {
+            if(sunPathLine) scene2.remove(sunPathLine);
+            const points = [];
+            for(let hra = -180; hra <= 180; hra += 2) {
+                let sinAlt = Math.cos(deg2rad(lat)) * Math.cos(deg2rad(dec)) * Math.cos(deg2rad(hra)) + 
+                             Math.sin(deg2rad(lat)) * Math.sin(deg2rad(dec));
+                let alt = rad2deg(Math.asin(sinAlt));
+                if(alt < 0) continue; 
+                let sinGammaS = (Math.cos(deg2rad(dec)) * Math.sin(deg2rad(hra))) / Math.cos(deg2rad(alt));
+                let cosGammaS_check = (Math.sin(deg2rad(alt)) * Math.sin(deg2rad(lat)) - Math.sin(deg2rad(dec))) / (Math.cos(deg2rad(alt)) * Math.cos(deg2rad(lat)));
+                let gamma_s = rad2deg(Math.asin(Math.max(-1, Math.min(1, sinGammaS))));
+                if (cosGammaS_check < 0) { gamma_s = (gamma_s >= 0 ? 180 - gamma_s : -180 - gamma_s); }
+                let aziFor3D = 180 + gamma_s; 
+                let phi = deg2rad(alt); let theta = deg2rad(aziFor3D); let rDome = 20;
+                let x = rDome * Math.cos(phi) * Math.sin(theta);
+                let y = rDome * Math.sin(phi);
+                let z = -rDome * Math.cos(phi) * Math.cos(theta);
+                points.push(new THREE.Vector3(x, y, z));
+            }
+            if(points.length > 0) {
+                const geo = new THREE.BufferGeometry().setFromPoints(points);
+                const mat = new THREE.LineBasicMaterial({ color: 0xf59e0b, linewidth: 3 });
+                sunPathLine = new THREE.Line(geo, mat);
+                scene2.add(sunPathLine);
+            }
+        }
+
+        function updateCalculations() {
+            const now = new Date();
+            document.getElementById('clock').innerText = now.toLocaleString('th-TH');
+
+            // แก้ไข: ให้หน้า 1 อิงวันที่ตามที่ผู้ใช้เลือกแทนเวลาปัจจุบัน
+            let t1DateVal = document.getElementById('t1Date').value;
+            let t1Now = t1DateVal ? new Date(t1DateVal) : now;
+            let realN = getDayOfYear(t1Now);
+            
+            document.getElementById('dayOfYearDisp').innerText = realN;
+            let realDec = 23.45 * Math.sin(deg2rad((360 / 365) * (284 + realN)));
+            document.getElementById('decAngleDisp').innerText = realDec.toFixed(2);
+            let orbitAngle = deg2rad(((realN - 80) / 365) * 360) - (Math.PI / 2);
+            earthGroup.position.x = 40 * Math.cos(orbitAngle);
+            earthGroup.position.z = -30 * Math.sin(orbitAngle);
+            earthGroup.rotation.y += 0.01;
+
+            let n2 = (currentMode === 'KMUTT') ? getDayOfYear(now) : actN;
+            let B = deg2rad((n2 - 1) * 360 / 365);
+            let E = 229.2 * (0.000075 + 0.001868 * Math.cos(B) - 0.032077 * Math.sin(B) - 0.014615 * Math.cos(2*B) - 0.04089 * Math.sin(2*B));
+            let declination2 = 23.45 * Math.sin(deg2rad((360 / 365) * (284 + n2)));
+
+            if(lastDrawnN !== n2 + actLat) {
+                drawSunPath(actLat, declination2);
+                lastDrawnN = n2 + actLat;
+            }
+
+            let localTimeDecimal;
+            if (currentMode === 'Custom' && manualTimeDecimal !== -1) {
+                localTimeDecimal = manualTimeDecimal;
+            } else {
+                localTimeDecimal = now.getHours() + (now.getMinutes() / 60) + (now.getSeconds() / 3600);
+            }
+
+            let TC = E - (4 * (actSt - actLocal)); 
+            let LST = localTimeDecimal + (TC / 60); 
+            let HRA = 15 * (LST - 12); 
+            
+            let sinAlt = Math.cos(deg2rad(actLat)) * Math.cos(deg2rad(declination2)) * Math.cos(deg2rad(HRA)) + 
+                         Math.sin(deg2rad(actLat)) * Math.sin(deg2rad(declination2));
+            let alt = rad2deg(Math.asin(sinAlt));
+
+            let sinGammaS = (Math.cos(deg2rad(declination2)) * Math.sin(deg2rad(HRA))) / Math.cos(deg2rad(alt));
+            let cosGammaS_check = (Math.sin(deg2rad(alt)) * Math.sin(deg2rad(actLat)) - Math.sin(deg2rad(declination2))) / (Math.cos(deg2rad(alt)) * Math.cos(deg2rad(actLat)));
+            let gamma_s = rad2deg(Math.asin(Math.max(-1, Math.min(1, sinGammaS))));
+            if (cosGammaS_check < 0) { gamma_s = (gamma_s >= 0 ? 180 - gamma_s : -180 - gamma_s); }
+            
+            if (alt < 0) { document.getElementById('altDisp').innerText = alt.toFixed(2) + " (Sun below horizon)"; } 
+            else { document.getElementById('altDisp').innerText = alt.toFixed(2); }
+            document.getElementById('aziDisp').innerText = gamma_s.toFixed(2);
+
+            let aziFor3D = 180 + gamma_s; 
+            currentAlt += (alt - currentAlt) * 0.1;
+            currentAzi += (aziFor3D - currentAzi) * 0.1;
+
+            let phi = deg2rad(currentAlt); let theta = deg2rad(currentAzi); let rDome = 20;
+            skySunGroup.position.x = rDome * Math.cos(phi) * Math.sin(theta);
+            skySunGroup.position.y = rDome * Math.sin(phi);
+            skySunGroup.position.z = -rDome * Math.cos(phi) * Math.cos(theta);
+
+            if (currentAlt < 0) {
+                skySunMesh.material.color.setHex(0x444444);
+                skySunLight.intensity = 0;
+            } else {
+                skySunMesh.material.color.setHex(0xffbb00);
+                skySunLight.intensity = 3;
+            }
+
+            let tanVal = -Math.tan(deg2rad(actLat)) * Math.tan(deg2rad(declination2));
+            let daylight = 0; let ws_deg = 0;
+            if (tanVal >= 1) { daylight = 0; ws_deg = 0; } 
+            else if (tanVal <= -1) { daylight = 24; ws_deg = 180; } 
+            else { let wS_rad = Math.acos(tanVal); ws_deg = rad2deg(wS_rad); daylight = (2 / 15) * ws_deg; }
+            
+            document.getElementById('wsDisp').innerText = ws_deg.toFixed(2);
+            document.getElementById('daylightDisp').innerText = daylight.toFixed(2);
+        }
+
+        function calculateSolarNoon() {
+            let n;
+            const t3DateVal = document.getElementById('t3Date').value;
+            if(t3DateVal) {
+                n = parseInt(document.getElementById('t3N').value);
+            } else {
+                n = getDayOfYear(new Date());
+            }
+
+            let B = deg2rad((n - 1) * 360 / 365);
+            let E = 229.2 * (0.000075 + 0.001868 * Math.cos(B) - 0.032077 * Math.sin(B) - 0.014615 * Math.cos(2*B) - 0.04089 * Math.sin(2*B));
+            let lLocal = parseFloat(document.getElementById('lLocal').value);
+            let lSt = parseFloat(document.getElementById('lSt').value);
+            
+            // 1. คำนวณ Solar Noon (เที่ยงวันสุริยะ)
+            let TC = E - (4 * (lSt - lLocal)); // Time Correction ในหน่วยนาที
+            let totalNoonMinutes = (12 * 60) - TC; 
+            let noonHour = Math.floor(totalNoonMinutes / 60);
+            let noonMin = Math.floor(totalNoonMinutes % 60);
+            let noonSec = Math.floor((totalNoonMinutes * 60) % 60);
+            
+            // 2. คำนวณ Solar Time จาก Standard Time ที่กรอกเข้ามา
+            const timeVal = document.getElementById('t3Time').value;
+            let stdH = 12, stdM = 0, stdS = 0;
+            if(timeVal) {
+                const parts = timeVal.split(':');
+                stdH = parseInt(parts[0]) || 0;
+                stdM = parseInt(parts[1]) || 0;
+                stdS = parseInt(parts[2]) || 0;
+            }
+            
+            let totalStdMinutes = (stdH * 60) + stdM + (stdS / 60);
+            let totalSolarMinutes = totalStdMinutes + TC;
+            
+            // ดักเงื่อนไขถ้าเวลาเกิน 24 ชม หรือติดลบข้ามวัน
+            if (totalSolarMinutes < 0) totalSolarMinutes += 24 * 60;
+            if (totalSolarMinutes >= 24 * 60) totalSolarMinutes -= 24 * 60;
+            
+            let solH = Math.floor(totalSolarMinutes / 60);
+            let solM = Math.floor(totalSolarMinutes % 60);
+            let solS = Math.floor((totalSolarMinutes * 60) % 60);
+
+            document.getElementById('eotDisp').innerText = E.toFixed(2);
+            document.getElementById('solarNoonDisp').innerText = 
+                String(noonHour).padStart(2, '0') + ":" + String(noonMin).padStart(2, '0') + ":" + String(noonSec).padStart(2, '0');
+            document.getElementById('solarTimeDisp').innerText = 
+                String(solH).padStart(2, '0') + ":" + String(solM).padStart(2, '0') + ":" + String(solS).padStart(2, '0');
+        }
+
+        window.addEventListener('resize', () => {
+            if(container1.clientWidth > 0) {
+                camera1.aspect = container1.clientWidth / container1.clientHeight;
+                camera1.updateProjectionMatrix();
+                renderer1.setSize(container1.clientWidth, container1.clientHeight);
+            }
+            if(container2.clientWidth > 0) {
+                camera2.aspect = container2.clientWidth / container2.clientHeight;
+                camera2.updateProjectionMatrix();
+                renderer2.setSize(container2.clientWidth, container2.clientHeight);
+            }
+        });
+
+        // ----------------------------------------------------
+        // ตั้งค่าเริ่มต้นวันที่ให้เป็น "วันนี้" อัตโนมัติเมื่อเปิดเว็บ
+        // ----------------------------------------------------
+        const todayString = new Date().toISOString().split('T')[0];
+        document.getElementById('t1Date').value = todayString;
+        document.getElementById('cDate').value = todayString;
+        document.getElementById('t3Date').value = todayString;
+        updateDayOfYear('cDate', 'cN');
+        updateDayOfYear('t3Date', 't3N');
+
+        function animate() {
+            requestAnimationFrame(animate);
+            updateCalculations();
+            controls1.update();
+            controls2.update();
+            if(document.getElementById('Tab1').style.display !== 'none') { renderer1.render(scene1, camera1); }
+            if(document.getElementById('Tab2').style.display === 'block') { renderer2.render(scene2, camera2); }
+        }
+
+        calculateSolarNoon();
+        animate();
+    </script>
+</body>
+</html>

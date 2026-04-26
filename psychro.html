@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AC & Psychrometric Dashboard - ICE EE-440</title>
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #f4f7f6; --panel-bg: #ffffff;
+            --primary: #2563eb; --text-main: #1f2937;
+            --text-muted: #6b7280; --border-color: #e5e7eb;
+            --success-bg: #dcfce7; --success-text: #166534;
+            --warning-bg: #fef9c3; --warning-text: #854d0e;
+            --danger-bg: #fee2e2; --danger-text: #991b1b;
+            --info-bg: #e0f2fe; --info-text: #075985;
+            --ac-bg: #eff6ff; --ac-border: #bfdbfe;
+        }
+
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: var(--bg-color); color: var(--text-main); margin: 0; padding: 20px; display: flex; justify-content: center; }
+        .dashboard { width: 100%; max-width: 1450px; display: grid; grid-template-columns: 360px 1fr; gap: 24px; }
+        .main-content { display: flex; flex-direction: column; gap: 24px; width: 100%; }
+        .panel { background-color: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 16px; padding: 24px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05); }
+        
+        .brand-header { display: flex; align-items: center; gap: 15px; margin-bottom: 15px; }
+        .brand-logo { width: 50px; height: 50px; object-fit: cover; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .brand-title { margin: 0; font-size: 1.2rem; color: var(--primary); font-weight: 700; }
+        .brand-subtitle { font-size: 0.8rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+        
+        .tabs { display: flex; gap: 5px; background: #f8fafc; padding: 6px; border-radius: 12px; border: 1px solid #e2e8f0; margin-bottom: 20px; flex-wrap: wrap; }
+        .tab-btn { flex: 1; min-width: 100px; padding: 10px; text-align: center; border: none; background: transparent; cursor: pointer; border-radius: 8px; font-weight: 600; color: var(--text-muted); transition: all 0.2s; font-size: 0.85rem; }
+        .tab-btn.active { background: #fff; color: var(--primary); box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+        .tab-btn:hover:not(.active) { color: var(--text-main); background: #f1f5f9; }
+
+        h2 { margin-top: 0; font-size: 1.1rem; color: var(--text-muted); margin-bottom: 16px; }
+        .section-title { font-size: 0.95rem; font-weight: 700; color: var(--text-main); margin: 15px 0 10px 0; border-left: 3px solid var(--primary); padding-left: 8px; }
+        
+        .input-group { margin-bottom: 12px; }
+        .input-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .input-label { display: block; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 4px; font-weight: 600; }
+        input[type="number"], select.custom-select, input[type="file"] { width: 100%; padding: 8px 10px; background-color: #f9fafb; border: 1px solid #d1d5db; border-radius: 8px; box-sizing: border-box; font-size: 0.95rem; }
+        input[type="number"]:focus, select.custom-select:focus { border-color: var(--primary); outline: none; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2); }
+        .radio-group { display: flex; gap: 15px; margin-bottom: 8px; font-size: 0.85rem; color: var(--text-main); }
+        .radio-group label { cursor: pointer; display: flex; align-items: center; gap: 4px; }
+
+        .results-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 15px; }
+        .ac-results { background-color: var(--ac-bg); padding: 15px; border-radius: 12px; border: 1px solid var(--ac-border); }
+        
+        .result-card { background-color: #ffffff; padding: 12px; border-radius: 10px; border: 1px solid var(--border-color); cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; position: relative; transition: transform 0.2s, box-shadow 0.2s; }
+        .result-card.full-width { grid-column: 1 / -1; }
+        .result-card:hover { transform: translateY(-2px); box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.08); border-color: var(--primary); }
+        .result-card span.label { font-size: 0.7rem; color: var(--text-muted); line-height: 1.2; font-weight: 600; padding-right: 15px; display: block; margin-bottom: 4px;}
+        .result-card span.val { font-size: 1.1rem; font-weight: 700; margin-top: 4px; color: var(--primary); }
+        .result-card::after { content: "ⓘ"; position: absolute; top: 12px; right: 10px; color: var(--text-muted); font-size: 0.8rem; opacity: 0.5; }
+        .result-card:hover::after { opacity: 1; color: var(--primary); }
+
+        .compare-box { display: flex; justify-content: space-between; align-items: center; background: #f8fafc; padding: 6px 8px; border-radius: 6px; margin-top: 2px;}
+        .compare-p1 { color: #ef4444; font-weight: 700; font-size: 0.95rem; }
+        .compare-p2 { color: #10b981; font-weight: 700; font-size: 0.95rem; }
+
+        .ac-highlight { background: linear-gradient(135deg, #2563eb, #1d4ed8); color: white; border: none; }
+        .ac-highlight span.label { color: #bfdbfe; }
+        .ac-highlight span.val { color: #ffffff; }
+        .ac-highlight::after { color: #bfdbfe; }
+        .ac-highlight:hover::after { color: #ffffff; }
+
+        .chart-container { width: 100%; height: 450px; }
+
+        .insights-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 10px; }
+        .insight-box { padding: 16px; border-radius: 12px; border: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 8px; background-color: #fff; cursor: pointer; position: relative; transition: transform 0.2s; }
+        .insight-box:hover { transform: translateY(-2px); box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.08); border-color: var(--primary); }
+        .insight-box::after { content: "ⓘ"; position: absolute; top: 12px; right: 12px; color: var(--text-muted); font-size: 0.8rem; opacity: 0.5; }
+        .insight-box:hover::after { opacity: 1; color: var(--primary); }
+        
+        .insight-title { font-size: 0.85rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;}
+        .insight-badge { padding: 6px 12px; border-radius: 6px; font-size: 0.9rem; font-weight: 600; display: inline-block; width: fit-content; margin: 4px 0;}
+        .insight-desc { font-size: 0.85rem; color: var(--text-main); line-height: 1.4; }
+
+        .status-good { background-color: var(--success-bg); color: var(--success-text); }
+        .status-warn { background-color: var(--warning-bg); color: var(--warning-text); }
+        .status-bad { background-color: var(--danger-bg); color: var(--danger-text); }
+        .status-info { background-color: var(--info-bg); color: var(--info-text); }
+
+        .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.4); backdrop-filter: blur(4px); justify-content: center; align-items: center; z-index: 1000; }
+        .modal { background: #fff; width: 90%; max-width: 550px; border-radius: 16px; padding: 24px; position: relative; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1); }
+        .modal h3 { margin-top: 0; color: var(--primary); margin-bottom: 8px;}
+        .modal p { font-size: 0.95rem; color: #4b5563; line-height: 1.5; margin-bottom: 0;}
+        .content-box { background: #f8fafc; padding: 16px; border-radius: 8px; margin-top: 16px; font-size: 0.95rem; border: 1px solid #e2e8f0; overflow-x: auto;}
+        .content-box ul { margin: 0; padding-left: 20px; color: #334155; }
+        .content-box li { margin-bottom: 10px; line-height: 1.4; }
+        .close-btn { position: absolute; top: 16px; right: 16px; background: none; border: none; font-size: 1.5rem; color: var(--text-muted); cursor: pointer; }
+        
+        @media (max-width: 1024px) { .dashboard { grid-template-columns: 1fr; } .insights-grid { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+
+<div class="dashboard">
+    <div class="panel" style="overflow-y: auto; max-height: 95vh;">
+        <div class="brand-header">
+            <img src="https://i.postimg.cc/k4FkBmTD/message-Image-1769423660666.jpg" alt="KMUTT Logo" class="brand-logo">
+            <div>
+                <h1 class="brand-title">ICE EE-440-KMUTT</h1>
+                <span class="brand-subtitle">Interactive Dashboard</span>
+            </div>
+        </div>
+
+        <div class="tabs">
+            <button class="tab-btn active" id="btn-psy" onclick="switchTab('psy')">1. Psychrometric</button>
+            <button class="tab-btn" id="btn-ac" onclick="switchTab('ac')">2. AC Sizing</button>
+            <button class="tab-btn" id="btn-csv" onclick="switchTab('csv')">3. CSV Data</button>
+            <button class="tab-btn" id="btn-compare" onclick="switchTab('compare')">4. Compare CSV</button>
+        </div>
+
+        <div id="controls-psy">
+            <div class="section-title">จุดที่ 1 (สภาวะเริ่มต้น - สีแดง)</div>
+            <div class="input-row">
+                <div class="input-group">
+                    <span class="input-label">อุณหภูมิ (°C)</span>
+                    <input type="number" id="p1_temp" value="30" step="0.1" oninput="updatePsy()">
+                </div>
+                <div class="input-group">
+                    <span class="input-label">ความชื้น (%)</span>
+                    <input type="number" id="p1_rh" value="70" step="0.1" min="0" max="100" oninput="updatePsy()">
+                </div>
+            </div>
+
+            <div class="section-title">จุดที่ 2 (สภาวะเป้าหมาย - สีเขียว)</div>
+            <div class="input-row">
+                <div class="input-group">
+                    <span class="input-label">อุณหภูมิ (°C)</span>
+                    <input type="number" id="p2_temp" value="25" step="0.1" oninput="updatePsy()">
+                </div>
+                <div class="input-group">
+                    <span class="input-label">ความชื้น (%)</span>
+                    <input type="number" id="p2_rh" value="50" step="0.1" min="0" max="100" oninput="updatePsy()">
+                </div>
+            </div>
+
+            <div class="section-title">ความกดอากาศอ้างอิง</div>
+            <div class="input-group">
+                <div class="radio-group">
+                    <label><input type="radio" name="p_pressMode" value="alt" checked onchange="updatePsy()"> ความสูง (m)</label>
+                    <label><input type="radio" name="p_pressMode" value="patm" onchange="updatePsy()"> ความดัน (kPa)</label>
+                </div>
+                <div id="p_altContainer"><input type="number" id="p_alt" value="0" step="10" oninput="updatePsy()"></div>
+                <div id="p_patmContainer" style="display: none;"><input type="number" id="p_patm" value="101.325" step="0.1" oninput="updatePsy()"></div>
+            </div>
+            
+            <div class="results-grid" id="p_results" style="display:grid; grid-template-columns: repeat(2, 1fr);"></div>
+        </div>
+
+        <div id="controls-ac" style="display: none;">
+            <div class="section-title">1. อากาศขาเข้า (Return Air)</div>
+            <div class="input-row">
+                <div class="input-group">
+                    <span class="input-label">อุณหภูมิ (°C)</span>
+                    <input type="number" id="ac_tIn" value="18.21" step="0.01" oninput="updateAC()">
+                </div>
+                <div class="input-group">
+                    <span class="input-label">ความชื้น (%)</span>
+                    <input type="number" id="ac_rhIn" value="74.54" step="0.01" min="0" max="100" oninput="updateAC()">
+                </div>
+            </div>
+
+            <div class="section-title">2. อากาศขาออก (Supply Air)</div>
+            <div class="input-row">
+                <div class="input-group">
+                    <span class="input-label">อุณหภูมิ (°C)</span>
+                    <input type="number" id="ac_tOut" value="13.55" step="0.01" oninput="updateAC()">
+                </div>
+                <div class="input-group">
+                    <span class="input-label">ความชื้น (%)</span>
+                    <input type="number" id="ac_rhOut" value="71.23" step="0.01" min="0" max="100" oninput="updateAC()">
+                </div>
+            </div>
+
+            <div class="section-title">3. ข้อมูลช่องลมและการกินไฟ</div>
+            <div class="input-row">
+                <div class="input-group">
+                    <span class="input-label">ความเร็วลม, v (m/s)</span>
+                    <input type="number" id="ac_vel" value="2.97" step="0.01" oninput="updateAC()">
+                </div>
+                <div class="input-group">
+                    <span class="input-label">พื้นที่ช่องลม, A (m²)</span>
+                    <input type="number" id="ac_area" value="0.17" step="0.01" oninput="updateAC()">
+                </div>
+            </div>
+            <div class="input-group">
+                <span class="input-label">กำลังไฟฟ้าเครื่องปรับอากาศ (kW)</span>
+                <input type="number" id="ac_power" value="2.5" step="0.1" placeholder="สำหรับคำนวณ EER" oninput="updateAC()">
+            </div>
+            
+            <div class="section-title">4. ความกดอากาศอ้างอิง</div>
+            <div class="input-group">
+                <div class="radio-group">
+                    <label><input type="radio" name="ac_pressMode" value="alt" checked onchange="updateAC()"> ความสูง (m)</label>
+                    <label><input type="radio" name="ac_pressMode" value="patm" onchange="updateAC()"> ความดัน (kPa)</label>
+                </div>
+                <div id="ac_altContainer"><input type="number" id="ac_alt" value="0" step="10" oninput="updateAC()"></div>
+                <div id="ac_patmContainer" style="display: none;"><input type="number" id="ac_patm" value="101.325" step="0.1" oninput="updateAC()"></div>
+            </div>
+
+            <div class="section-title" style="margin-top: 20px;">5. โหมดการคำนวณ (วิชาปรับอากาศ)</div>
+            <div class="input-group" style="background: #f1f5f9; padding: 12px; border-radius: 8px; border: 1px dashed #cbd5e1;">
+                <span class="input-label" style="color: #0f172a; margin-bottom: 8px;">กำหนดความหนาแน่นอากาศ (Air Density)</span>
+                <div class="radio-group" style="flex-direction: column; gap: 8px; align-items: flex-start;">
+                    <label><input type="radio" name="ac_densityMode" value="dynamic" onchange="updateAC()"> <b>คำนวณตามจริง:</b> แปรผันตาม T, RH</label>
+                    <label><input type="radio" name="ac_densityMode" value="constant" checked onchange="updateAC()"> <b>ตามตำรา (คงที่):</b> ใช้ค่า 1.16 kg/m³</label>
+                </div>
+            </div>
+        </div>
+
+        <div id="controls-csv" style="display: none;">
+            <div class="section-title">อัพโหลดไฟล์ข้อมูล (CSV)</div>
+            <div class="input-group">
+                <input type="file" id="csvFileInput" accept=".csv" style="padding: 8px; border: 1px dashed #2563eb; border-radius: 8px; background: #eff6ff;" onchange="handleCSVUpload(event)">
+            </div>
+            
+            <div id="csv-mapping-section" style="display: none;">
+                <div class="section-title">1. กำหนดคอลัมน์ (พารามิเตอร์)</div>
+                <div class="input-row">
+                    <div class="input-group">
+                        <span class="input-label">อุณหภูมิ (°C)</span>
+                        <select id="csv-col-temp" class="custom-select" onchange="updateCSVSlider()"></select>
+                    </div>
+                    <div class="input-group">
+                        <span class="input-label">ความชื้น (%)</span>
+                        <select id="csv-col-rh" class="custom-select" onchange="updateCSVSlider()"></select>
+                    </div>
+                </div>
+
+                <div class="section-title">2. กำหนดคอลัมน์ (กราฟแกนเวลา)</div>
+                <div class="input-row">
+                    <div class="input-group">
+                        <span class="input-label">แกน X (เช่น เวลา)</span>
+                        <select id="csv-col-x" class="custom-select" onchange="updateCSVChart()"></select>
+                    </div>
+                    <div class="input-group">
+                        <span class="input-label">แกน Y (เช่น อุณหภูมิ)</span>
+                        <select id="csv-col-y" class="custom-select" onchange="updateCSVChart()"></select>
+                    </div>
+                </div>
+
+                <div class="section-title">3. ความกดอากาศอ้างอิง</div>
+                <div class="input-group">
+                    <span class="input-label">ความดันบรรยากาศ (kPa)</span>
+                    <input type="number" id="csv_patm" value="101.325" step="0.1" oninput="updateCSVSlider()">
+                </div>
+
+                <div class="section-title" style="margin-top: 15px; border-left-color: #10b981;">เลื่อนเพื่อดูข้อมูลตามเวลา (Time Slider)</div>
+                <div class="input-group" style="background: #f8fafc; padding: 15px; border-radius: 8px; border: 1px solid #e2e8f0;">
+                    <input type="range" id="csv-slider" min="0" max="0" value="0" style="width: 100%; cursor: pointer;" oninput="updateCSVSlider()">
+                    <div style="text-align: center; margin-top: 8px; font-weight: 700; color: var(--primary);" id="csv-slider-val">Row: 0</div>
+                </div>
+            </div>
+        </div>
+
+        <div id="controls-compare" style="display: none;">
+            <div class="section-title" style="color:#ef4444; border-left-color:#ef4444;">Dataset 1 (ชุดข้อมูลที่ 1)</div>
+            <div class="input-group">
+                <input type="file" id="compFile1" accept=".csv" style="padding: 8px; border: 1px dashed #ef4444; border-radius: 8px; background: #fef2f2;" onchange="handleCompare1(event)">
+            </div>
+            <div id="comp-mapping1" style="display:none; margin-bottom: 20px;">
+                <div class="input-row">
+                    <div class="input-group"><span class="input-label">แกน X</span><select id="comp-x1" class="custom-select" onchange="drawCompChart1()"></select></div>
+                    <div class="input-group"><span class="input-label">แกน Y</span><select id="comp-y1" class="custom-select" onchange="drawCompChart1()"></select></div>
+                </div>
+                <div class="input-group" style="margin-top: 10px;">
+                    <span class="input-label">เรียงลำดับข้อมูลกราฟ 1 (Sort แกน Y)</span>
+                    <select id="comp-sort1" class="custom-select" onchange="drawCompChart1()">
+                        <option value="none">ค่าเริ่มต้น (ตามเวลา/ลำดับในไฟล์)</option>
+                        <option value="asc">เรียงจาก น้อย ไป มาก (Ascending)</option>
+                        <option value="desc">เรียงจาก มาก ไป น้อย (Descending)</option>
+                    </select>
+                </div>
+                <div class="input-group" id="comp-slider-container1" style="display:none; margin-top: 10px;">
+                    <div style="background: #fef2f2; padding: 15px; border-radius: 8px; border: 1px solid #fca5a5;">
+                        <span class="input-label" style="color: #ef4444; margin-bottom: 8px;">เลื่อนเพื่อดูจุดข้อมูลบนกราฟที่ 1</span>
+                        <input type="range" id="comp-slider1" min="0" max="0" value="0" style="width: 100%; cursor: pointer;" oninput="updateCompSlider1()">
+                        <div style="text-align: center; margin-top: 8px; font-weight: 700; color: #ef4444;" id="comp-slider-val1">Point: 0</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="section-title" style="color:#10b981; border-left-color:#10b981; margin-top: 25px;">Dataset 2 (ชุดข้อมูลที่ 2)</div>
+            <div class="input-group">
+                <input type="file" id="compFile2" accept=".csv" style="padding: 8px; border: 1px dashed #10b981; border-radius: 8px; background: #ecfdf5;" onchange="handleCompare2(event)">
+            </div>
+            <div id="comp-mapping2" style="display:none;">
+                <div class="input-row">
+                    <div class="input-group"><span class="input-label">แกน X</span><select id="comp-x2" class="custom-select" onchange="drawCompChart2()"></select></div>
+                    <div class="input-group"><span class="input-label">แกน Y</span><select id="comp-y2" class="custom-select" onchange="drawCompChart2()"></select></div>
+                </div>
+                <div class="input-group" style="margin-top: 10px;">
+                    <span class="input-label">เรียงลำดับข้อมูลกราฟ 2 (Sort แกน Y)</span>
+                    <select id="comp-sort2" class="custom-select" onchange="drawCompChart2()">
+                        <option value="none">ค่าเริ่มต้น (ตามเวลา/ลำดับในไฟล์)</option>
+                        <option value="asc">เรียงจาก น้อย ไป มาก (Ascending)</option>
+                        <option value="desc">เรียงจาก มาก ไป น้อย (Descending)</option>
+                    </select>
+                </div>
+                <div class="input-group" id="comp-slider-container2" style="display:none; margin-top: 10px;">
+                    <div style="background: #ecfdf5; padding: 15px; border-radius: 8px; border: 1px solid #6ee7b7;">
+                        <span class="input-label" style="color: #10b981; margin-bottom: 8px;">เลื่อนเพื่อดูจุดข้อมูลบนกราฟที่ 2</span>
+                        <input type="range" id="comp-slider2" min="0" max="0" value="0" style="width: 100%; cursor: pointer;" oninput="updateCompSlider2()">
+                        <div style="text-align: center; margin-top: 8px; font-weight: 700; color: #10b981;" id="comp-slider-val2">Point: 0</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="main-content" id="view-psy">
+        <div class="panel" style="padding: 10px 24px 24px 24px;">
+            <div id="chart-psy" class="chart-container"></div>
+        </div>
+        <div class="panel">
+            <h2 style="font-size: 1.25rem; color: var(--text-main); border-bottom: 2px solid var(--bg-color); padding-bottom: 10px; margin-bottom: 0;">Environment Insights (ประเมินจากจุดที่ 2)</h2>
+            <div class="insights-grid" id="insights-psy"></div>
+        </div>
+    </div>
+
+    <div class="main-content" id="view-ac" style="display: none;">
+        <div class="panel">
+            <h2 style="font-size: 1.25rem; color: var(--text-main); margin-bottom: 10px;">Calculated Results (AC Sizing)</h2>
+            <div class="results-grid ac-results" id="results-ac" style="grid-template-columns: 1fr; padding: 20px;"></div>
+        </div>
+        <div class="panel">
+            <h2 style="font-size: 1.25rem; color: var(--text-main); border-bottom: 2px solid var(--bg-color); padding-bottom: 10px; margin-bottom: 0;">Return Air Insights (Room Condition)</h2>
+            <div class="insights-grid" id="insights-ac"></div>
+        </div>
+    </div>
+
+    <div class="main-content" id="view-csv" style="display: none;">
+        <div class="panel" style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; padding: 24px;">
+            <div style="flex: 0 0 320px; width: 100%;">
+                <h2 style="font-size: 1.1rem; color: var(--text-main); margin: 0 0 10px 0; border-left: 4px solid var(--primary); padding-left: 10px;">Properties (Selected Row)</h2>
+                <div id="results-csv" style="display: flex; flex-direction: column; gap: 10px;">
+                    <div style="text-align: center; color: var(--text-muted); padding: 20px; border: 1px dashed #cbd5e1; border-radius: 8px;">กรุณาอัปโหลดไฟล์ CSV เพื่อดูผลการคำนวณ</div>
+                </div>
+            </div>
+            <div style="flex: 1; min-width: 400px; display: flex; flex-direction: column; gap: 24px;">
+                <div style="border: 1px solid var(--border-color); border-radius: 12px; padding: 15px;">
+                    <h2 style="font-size: 1.1rem; color: var(--text-main); margin: 0 0 10px 0;">Time Series Chart</h2>
+                    <div id="chart-csv" class="chart-container" style="height: 350px;"></div>
+                </div>
+                <div style="border: 1px solid var(--border-color); border-radius: 12px; padding: 15px;">
+                    <h2 style="font-size: 1.1rem; color: var(--text-main); margin: 0 0 10px 0;">Live Psychrometric Tracking</h2>
+                    <div id="chart-csv-psy" class="chart-container" style="height: 400px;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="main-content" id="view-compare" style="display: none;">
+        <div class="panel" style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; padding: 24px;">
+            <div style="flex: 0 0 320px; width: 100%;">
+                <h2 style="font-size: 1.1rem; color: var(--text-main); margin: 0 0 10px 0; border-left: 4px solid var(--primary); padding-left: 10px;">Comparison Summary</h2>
+                <div id="summary-compare" style="display: flex; flex-direction: column; gap: 10px;">
+                    <div style="text-align: center; color: var(--text-muted); padding: 20px; border: 1px dashed #cbd5e1; border-radius: 8px;">อัปโหลด 2 ไฟล์ CSV เพื่อดูผลเปรียบเทียบ</div>
+                </div>
+            </div>
+            <div style="flex: 1; min-width: 400px; display: flex; flex-direction: column; gap: 24px;">
+                <div style="border: 1px solid #bfdbfe; border-radius: 12px; padding: 15px; border-top: 4px solid #3b82f6;">
+                    <h2 style="font-size: 1.1rem; color: #3b82f6; margin: 0 0 10px 0;">Combined Chart (ทับซ้อนเปรียบเทียบความต่าง)</h2>
+                    <div class="input-group" style="margin-bottom: 15px; max-width: 450px;">
+                        <span class="input-label">การเรียงลำดับข้อมูลสำหรับเปรียบเทียบ (แปลงแกน X เป็นตัวเลข Index)</span>
+                        <select id="comp-sort-combined" class="custom-select" onchange="drawCombinedChart()">
+                            <option value="none">ค่าเริ่มต้น (ตามลำดับในไฟล์)</option>
+                            <option value="asc">เรียงจาก น้อย ไป มาก (Ascending)</option>
+                            <option value="desc">เรียงจาก มาก ไป น้อย (Descending)</option>
+                        </select>
+                    </div>
+                    <div id="chart-comp3" class="chart-container" style="height: 350px;"></div>
+                </div>
+                <div style="border: 1px solid #fca5a5; border-radius: 12px; padding: 15px; border-top: 4px solid #ef4444;">
+                    <h2 style="font-size: 1.1rem; color: #ef4444; margin: 0 0 10px 0;">Chart: Dataset 1</h2>
+                    <div id="chart-comp1" class="chart-container" style="height: 300px;"></div>
+                </div>
+                <div style="border: 1px solid #6ee7b7; border-radius: 12px; padding: 15px; border-top: 4px solid #10b981;">
+                    <h2 style="font-size: 1.1rem; color: #10b981; margin: 0 0 10px 0;">Chart: Dataset 2</h2>
+                    <div id="chart-comp2" class="chart-container" style="height: 300px;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="infoModal" onclick="closeModal(event)">
+    <div class="modal" onclick="event.stopPropagation()">
+        <button class="close-btn" onclick="closeModal(true)">&times;</button>
+        <h3 id="modalTitle">Title</h3>
+        <p id="modalDesc">Description</p>
+        <div id="modalContentArea"></div>
+    </div>
+</div>
+
+<script>
+    let globalCSVData = [];
+    let dataComp1 = [];
+    let dataComp2 = [];
+
+    const dictInfo = {
+        'Patm': { type: 'formula', title: 'Atmospheric Pressure', desc: 'ความกดอากาศบรรยากาศ', content: '$$ P_{atm} = 101.325 \\left(1 - 2.25577 \\times 10^{-5} Z\\right)^{5.25588} $$' },
+        'Pw': { type: 'formula', title: 'Vapor Pressure', desc: 'ความดันไอน้ำจริง', content: '$$ P_{ws} = 0.61078 \\times e^{\\left(\\frac{17.27 T}{T + 237.3}\\right)} $$ <br> $$ P_w = P_{ws} \\times \\left(\\frac{RH}{100}\\right) $$' },
+        'W': { type: 'formula', title: 'Humidity Ratio (W)', desc: 'ความชื้นจำเพาะ (ปริมาณน้ำในอากาศ)', content: '$$ W = 621.98 \\times \\frac{P_w}{P_{atm} - P_w} $$' },
+        'h': { type: 'formula', title: 'Enthalpy (h)', desc: 'เอนทัลปี (พลังงานรวมของอากาศ)', content: '$$ h = 1.006 T + \\frac{W}{1000} (2501 + 1.86 T) $$' },
+        'Tdp': { type: 'formula', title: 'Dew Point Temperature', desc: 'อุณหภูมิจุดน้ำค้าง', content: '$$ \\alpha = \\ln\\left(\\frac{RH}{100}\\right) + \\frac{17.27 T}{237.3 + T} $$ <br> $$ T_{dp} = \\frac{237.3 \\alpha}{17.27 - \\alpha} $$' },
+        'Twb': { type: 'formula', title: 'Wet Bulb Temperature', desc: 'อุณหภูมิกระเปาะเปียก', content: '$$ T_{wb} = T \\arctan(0.151977(RH + 8.313659)^{0.5}) \\dots $$' },
+        'v': { type: 'formula', title: 'Specific Volume & Density', desc: 'ปริมาตรจำเพาะและความหนาแน่น', content: '$$ v = \\frac{0.287042 (T + 273.15)}{P_{atm} - P_w} $$ <br> $$ \\rho = \\frac{1}{v} $$' },
+        'flow': { type: 'formula', title: 'Airflow Rate (Q) & Density (ρ)', desc: 'ปริมาตรลมและความหนาแน่นมวล', content: '$$ Q = V \\times A \\; (m^3/s) $$ <br> $$ \\rho_{in} = \\frac{1}{v_{in}} \\; (kg/m^3) $$ <br> $$ \\dot{m} = \\rho_{in} \\times Q \\; (kg/s) $$' },
+        'cap': { type: 'formula', title: 'Cooling Capacity', desc: 'ขนาดการทำความเย็นของแอร์', content: '$$ kW = \\dot{m} \\times (h_{in} - h_{out}) $$ <br> $$ BTU/h = kW \\times 3412.1416 $$ <br> $$ TR = \\frac{BTU/h}{12000} $$' },
+        'eer': { type: 'formula', title: 'Energy Efficiency Ratio (EER)', desc: 'อัตราส่วนประสิทธิภาพพลังงาน', content: '$$ EER = \\frac{Cooling \\; Capacity \\; (BTU/h)}{Electrical \\; Power \\; Input \\; (W)} $$' },
+        'comfort': { type: 'list', title: 'เกณฑ์ระดับความสบาย (ASHRAE 55)', desc: 'ประเมินจากอุณหภูมิและความชื้นสัมพัทธ์ (อ้างอิง ASHRAE)', content: `<ul><li><b><span style="color:#166534">อยู่ในโซนสบาย:</span></b> T 20-27°C, RH 30-60%</li><li><b><span style="color:#075985">หนาวเย็น:</span></b> T < 20°C</li><li><b><span style="color:#991b1b">ร้อนชื้นอึดอัด:</span></b> T > 27°C, RH > 60%</li></ul>` },
+        'condensation': { type: 'list', title: 'เกณฑ์ความเสี่ยงเกิดหยดน้ำ (Condensation)', desc: 'ประเมินจากระดับความชื้นสัมพัทธ์ (RH)', content: `<ul><li><b><span style="color:#166534">ปลอดภัย:</span></b> RH < 65%</li><li><b><span style="color:#854d0e">เฝ้าระวัง:</span></b> RH 65% - 79%</li><li><b><span style="color:#991b1b">เสี่ยงสูงมาก:</span></b> RH ≥ 80%</li></ul>` },
+        'evap': { type: 'list', title: 'เกณฑ์ศักยภาพทำความเย็น (Evap. Cooling)', desc: 'ประเมินจาก Wet Bulb Depression (T - Twb)', content: `<ul><li><b><span style="color:#166534">ประสิทธิภาพสูง:</span></b> ผลต่าง ≥ 8°C</li><li><b><span style="color:#854d0e">ปานกลาง:</span></b> ผลต่าง 4°C - 7.9°C</li><li><b><span style="color:#991b1b">ไม่แนะนำ:</span></b> ผลต่าง < 4°C</li></ul>` },
+        'csv_single': { type: 'formula', title: 'Single State Property', desc: 'ค่าพารามิเตอร์ของจุดข้อมูลที่เลือก', content: 'อ้างอิงสูตรคำนวณจากหน้า 1 (Psychrometric) <br> ใช้ค่า T และ RH จากไฟล์ CSV แถวปัจจุบัน' },
+        'comp_avg': { type: 'text', title: 'Average (ค่าเฉลี่ย)', desc: 'ค่าเฉลี่ยของแกน Y ทั้งชุดข้อมูล', content: 'หาผลรวมของแกน Y ทั้งหมด แล้วหารด้วยจำนวนจุดข้อมูล' },
+        'comp_max': { type: 'text', title: 'Maximum (ค่าสูงสุด)', desc: 'ค่าสูงสุดในแกน Y', content: 'ค้นหาค่าที่สูงที่สุดของข้อมูลชุดนั้นๆ' },
+        'comp_min': { type: 'text', title: 'Minimum (ค่าต่ำสุด)', desc: 'ค่าต่ำสุดในแกน Y', content: 'ค้นหาค่าที่ต่ำที่สุดของข้อมูลชุดนั้นๆ' },
+        'comp_diff': { type: 'text', title: 'Avg Difference', desc: 'ผลต่างของค่าเฉลี่ย', content: '$$ \\Delta Avg = | Avg_1 - Avg_2 | $$' },
+        'comp_pdiff': { type: 'text', title: '% Difference', desc: 'ความแตกต่างคิดเป็นเปอร์เซ็นต์', content: '$$ \\% Diff = \\frac{| Avg_1 - Avg_2 |}{(Avg_1 + Avg_2) / 2} \\times 100 $$' }
+    };
+
+    function openModal(key) {
+        let data = dictInfo[key];
+        if(!data) return;
+        document.getElementById('modalTitle').innerText = data.title;
+        document.getElementById('modalDesc').innerText = data.desc;
+        let contentArea = document.getElementById('modalContentArea');
+        if (data.type === 'formula') {
+            contentArea.innerHTML = `<div class="content-box" style="text-align: center; font-size: 1.1rem;">${data.content}</div>`;
+            if(window.MathJax) MathJax.typesetPromise([contentArea]);
+        } else {
+            contentArea.innerHTML = `<div class="content-box">${data.content}</div>`;
+        }
+        document.getElementById('infoModal').style.display = 'flex';
+    }
+
+    function closeModal(force) { if(force || event.target.className === 'modal-overlay') document.getElementById('infoModal').style.display = 'none'; }
+
+    function switchTab(tab) {
+        ['psy', 'ac', 'csv', 'compare'].forEach(t => {
+            document.getElementById('btn-' + t).classList.remove('active');
+            document.getElementById('controls-' + t).style.display = 'none';
+            document.getElementById('view-' + t).style.display = 'none';
+        });
+
+        document.getElementById('btn-' + tab).classList.add('active');
+        document.getElementById('controls-' + tab).style.display = 'block';
+        document.getElementById('view-' + tab).style.display = 'block';
+
+        if(tab === 'psy') updatePsy();
+        else if(tab === 'ac') updateAC();
+        else if(tab === 'csv') {
+            if (globalCSVData && globalCSVData.length > 0) {
+                updateCSVChart();
+                updateCSVSlider();
+            }
+        }
+        else if(tab === 'compare') {
+            if(dataComp1 && dataComp1.length > 0) drawCompChart1();
+            if(dataComp2 && dataComp2.length > 0) drawCompChart2();
+            drawCombinedChart();
+        }
+    }
+
+    // --- ฟังก์ชันจัด Format แกน X แบบเวลาสั้นๆ ---
+    function formatTime(raw) {
+        if(!raw) return '';
+        raw = String(raw);
+        if(raw.includes(' ')) {
+            let t = raw.split(' ')[1];
+            let p = t.split(':');
+            if(p.length >= 2) return p[0] + ':' + p[1];
+        }
+        if(raw.includes('T')) {
+            let t = raw.split('T')[1];
+            let p = t.split(':');
+            if(p.length >= 2) return p[0] + ':' + p[1];
+        }
+        if(raw.includes(':')) {
+            let p = raw.split(':');
+            if(p.length >= 2) return p[0] + ':' + p[1];
+        }
+        return raw;
+    }
+
+    function getFormattedX(data, xCol) {
+        let isTime = xCol.toLowerCase().includes('time') || xCol.toLowerCase().includes('date');
+        return data.map(row => {
+            let val = row[xCol];
+            return isTime ? formatTime(val) : val;
+        });
+    }
+    // ----------------------------------------
+
+    function calcPws(T) { return 0.61078 * Math.exp((17.27 * T) / (T + 237.3)); }
+    function calcPw(T, RH) { return calcPws(T) * (RH / 100); }
+    function calcW(T, RH, Patm) { let Pw = calcPw(T, RH); return 621.98 * (Pw / (Patm - Pw)); }
+    function calcEnthalpy(T, RH, Patm) { let W = calcW(T, RH, Patm); return (1.006 * T) + (W / 1000) * (2501 + 1.86 * T); }
+    function calcSpecificVolume(T, RH, Patm) { let Pw = calcPw(T, RH); return (0.287042 * (T + 273.15)) / (Patm - Pw); }
+    function calcDewPoint(T, RH) { let alpha = Math.log(RH / 100) + (17.27 * T) / (237.3 + T); return (237.3 * alpha) / (17.27 - alpha); }
+    function calcWetBulb(T, RH) { return T * Math.atan(0.151977 * Math.pow(RH + 8.313659, 0.5)) + Math.atan(T + RH) - Math.atan(RH - 1.676331) + 0.00391838 * Math.pow(RH, 1.5) * Math.atan(0.023101 * RH) - 4.686035; }
+
+    function getInsightsHTML(T, RH, Twb) {
+        let cStat = T >= 20 && T <= 27 && RH >= 30 && RH <= 60 ? 'อยู่ในโซนสบาย (ASHRAE)' : (T > 27 && RH > 60 ? 'ร้อนชื้นอึดอัด' : (T < 20 ? 'หนาวเย็น' : 'อยู่นอกโซนสบาย'));
+        let cClass = T >= 20 && T <= 27 && RH >= 30 && RH <= 60 ? 'status-good' : (T > 27 && RH > 60 ? 'status-bad' : 'status-warn');
+        let cdStat = RH >= 80 ? 'เสี่ยงสูงมาก' : (RH >= 65 ? 'เฝ้าระวัง' : 'ปลอดภัย');
+        let cdClass = RH >= 80 ? 'status-bad' : (RH >= 65 ? 'status-warn' : 'status-good');
+        let eStat = (T - Twb) >= 8 ? 'ประสิทธิภาพสูง' : ((T - Twb) >= 4 ? 'ปานกลาง' : 'ไม่แนะนำ');
+        let eClass = (T - Twb) >= 8 ? 'status-good' : ((T - Twb) >= 4 ? 'status-warn' : 'status-bad');
+        
+        return `
+            <div class="insight-box" onclick="openModal('comfort')"><span class="insight-title">Human Comfort</span><span class="insight-badge ${cClass}">${cStat}</span></div>
+            <div class="insight-box" onclick="openModal('condensation')"><span class="insight-title">Condensation Risk</span><span class="insight-badge ${cdClass}">${cdStat}</span></div>
+            <div class="insight-box" onclick="openModal('evap')"><span class="insight-title">Evap. Cooling Potential</span><span class="insight-badge ${eClass}">${eStat}</span></div>
+        `;
+    }
+
+    function createSplitCard(key, label, val1, val2) {
+        return `
+        <div class="result-card" onclick="openModal('${key}')">
+            <span class="label">${label}</span>
+            <div class="compare-box">
+                <span class="compare-p1">P1: ${val1}</span>
+                <span class="compare-p2">P2: ${val2}</span>
+            </div>
+        </div>`;
+    }
+
+    function createSingleCard(key, label, val, unit = '') {
+        return `
+        <div class="result-card" onclick="openModal('${key}')">
+            <span class="label">${label}</span>
+            <span class="val">${val} <span style="font-size:0.8rem; font-weight:normal; color:var(--text-muted);">${unit}</span></span>
+        </div>`;
+    }
+
+    function getRHTracts(Patm) {
+        let traces = [];
+        let temps = Array.from({length: 46}, (_, i) => i);
+        for (let rh = 10; rh <= 100; rh += 10) {
+            traces.push({ x: temps, y: temps.map(t => calcW(t, rh, Patm)), mode: 'lines', line: { color: rh === 100 ? '#2563eb' : '#cbd5e1', width: rh === 100 ? 2 : 1 }, hoverinfo: 'none', showlegend: false });
+        }
+        return traces;
+    }
+
+    function getComfortZoneTrace(Patm) {
+        let comfort_x = [];
+        let comfort_y = [];
+        for(let t = 20; t <= 27; t += 0.5) { comfort_x.push(t); comfort_y.push(calcW(t, 30, Patm)); }
+        for(let t = 27; t >= 20; t -= 0.5) { comfort_x.push(t); comfort_y.push(calcW(t, 60, Patm)); }
+        return {
+            x: comfort_x, y: comfort_y, fill: 'toself', fillcolor: 'rgba(34, 197, 94, 0.15)', 
+            line: { color: 'rgba(34, 197, 94, 0.5)', width: 1.5, dash: 'dot' },
+            name: 'ASHRAE Comfort Zone', hoverinfo: 'none', showlegend: true
+        };
+    }
+
+    // ==== Page 1: Psychrometric ====
+    function updatePsy() {
+        let mode = document.querySelector('input[name="p_pressMode"]:checked').value;
+        document.getElementById('p_altContainer').style.display = mode === 'alt' ? 'block' : 'none';
+        document.getElementById('p_patmContainer').style.display = mode === 'patm' ? 'block' : 'none';
+
+        let P_atm = mode === 'alt' ? 101.325 * Math.pow(1 - 2.25577e-5 * (parseFloat(document.getElementById('p_alt').value) || 0), 5.25588) : (parseFloat(document.getElementById('p_patm').value) || 101.325);
+
+        let T1 = parseFloat(document.getElementById('p1_temp').value) || 0;
+        let RH1 = parseFloat(document.getElementById('p1_rh').value) || 0;
+        let Pw1 = calcPw(T1, RH1);
+        let W1 = calcW(T1, RH1, P_atm);
+        let h1 = calcEnthalpy(T1, RH1, P_atm);
+        let Tdp1 = calcDewPoint(T1, RH1);
+        let Twb1 = calcWetBulb(T1, RH1);
+        let v1 = calcSpecificVolume(T1, RH1, P_atm);
+        let rho1 = 1 / v1;
+
+        let T2 = parseFloat(document.getElementById('p2_temp').value) || 0;
+        let RH2 = parseFloat(document.getElementById('p2_rh').value) || 0;
+        let Pw2 = calcPw(T2, RH2);
+        let W2 = calcW(T2, RH2, P_atm);
+        let h2 = calcEnthalpy(T2, RH2, P_atm);
+        let Tdp2 = calcDewPoint(T2, RH2);
+        let Twb2 = calcWetBulb(T2, RH2);
+        let v2 = calcSpecificVolume(T2, RH2, P_atm);
+        let rho2 = 1 / v2;
+
+        let delta_h = Math.abs(h1 - h2);
+
+        document.getElementById('p_results').innerHTML = `
+            <div class="result-card full-width" onclick="openModal('Patm')"><span class="label">Atm. Pressure (kPa)</span><span class="val">${P_atm.toFixed(2)}</span></div>
+            ${createSplitCard('Pw', 'Vapor Pressure (kPa)', Pw1.toFixed(3), Pw2.toFixed(3))}
+            ${createSplitCard('W', 'Humidity Ratio (g/kg)', W1.toFixed(2), W2.toFixed(2))}
+            ${createSplitCard('h', 'Enthalpy (kJ/kg)', h1.toFixed(2), h2.toFixed(2))}
+            ${createSplitCard('Tdp', 'Dew Point (°C)', Tdp1.toFixed(1), Tdp2.toFixed(1))}
+            ${createSplitCard('Twb', 'Wet Bulb (°C)', Twb1.toFixed(1), Twb2.toFixed(1))}
+            ${createSplitCard('v', 'Specific Volume (m³/kg)', v1.toFixed(4), v2.toFixed(4))}
+            ${createSplitCard('v', 'Air Density (kg/m³)', rho1.toFixed(4), rho2.toFixed(4))}
+        `;
+
+        document.getElementById('insights-psy').innerHTML = getInsightsHTML(T2, RH2, Twb2);
+
+        let traces = getRHTracts(P_atm);
+        traces.push(getComfortZoneTrace(P_atm));
+        
+        traces.push({ x: [T1], y: [W1], mode: 'markers+text', type: 'scatter', name: 'Point 1', text: ['P1'], textposition: 'top center', marker: { color: '#ef4444', size: 12, line: { color: '#ffffff', width: 2 } }, hovertemplate: '<b>P1:</b> %{x}°C<br><b>W:</b> %{y:.2f} g/kg<extra></extra>' });
+        traces.push({ x: [T2], y: [W2], mode: 'markers+text', type: 'scatter', name: 'Point 2', text: ['P2'], textposition: 'top center', marker: { color: '#10b981', size: 12, line: { color: '#ffffff', width: 2 } }, hovertemplate: '<b>P2:</b> %{x}°C<br><b>W:</b> %{y:.2f} g/kg<extra></extra>' });
+        traces.push({ x: [T1, T2], y: [W1, W2], mode: 'lines', type: 'scatter', name: 'Process Path', line: { color: '#6b7280', width: 2, dash: 'dash' }, hoverinfo: 'none' });
+        
+        let layout = {
+            title: { text: 'Psychrometric Chart (Two States)', font: { color: '#1f2937', size: 16 } },
+            paper_bgcolor: 'transparent', plot_bgcolor: '#f8fafc',
+            xaxis: { title: 'Dry-Bulb Temperature (°C)', range: [0, 45], gridcolor: '#e5e7eb' },
+            yaxis: { title: 'Humidity Ratio W (g/kg)', range: [0, 30], gridcolor: '#e5e7eb', automargin: true },
+            margin: { l: 80, r: 20, t: 40, b: 40 },
+            showlegend: true, legend: { orientation: "h", y: -0.2 },
+            hovermode: 'closest',
+            annotations: [{
+                x: (T1 + T2) / 2, y: ((W1 + W2) / 2) + 1.5,
+                text: `Δh = ${delta_h.toFixed(2)} kJ/kg`, showarrow: false,
+                font: { color: '#2563eb', size: 13, weight: 'bold' },
+                bgcolor: 'rgba(255,255,255,0.9)', bordercolor: '#bfdbfe', borderpad: 4, borderwidth: 1
+            }]
+        };
+        Plotly.react('chart-psy', traces, layout, {responsive: true});
+    }
+
+    // ==== Page 2: AC Sizing ====
+    function updateAC() {
+        let modePress = document.querySelector('input[name="ac_pressMode"]:checked').value;
+        document.getElementById('ac_altContainer').style.display = modePress === 'alt' ? 'block' : 'none';
+        document.getElementById('ac_patmContainer').style.display = modePress === 'patm' ? 'block' : 'none';
+
+        let Patm = modePress === 'alt' ? 101.325 * Math.pow(1 - 2.25577e-5 * (parseFloat(document.getElementById('ac_alt').value) || 0), 5.25588) : (parseFloat(document.getElementById('ac_patm').value) || 101.325);
+        
+        let tIn = parseFloat(document.getElementById('ac_tIn').value) || 0;
+        let rhIn = parseFloat(document.getElementById('ac_rhIn').value) || 0;
+        let tOut = parseFloat(document.getElementById('ac_tOut').value) || 0;
+        let rhOut = parseFloat(document.getElementById('ac_rhOut').value) || 0;
+        
+        let vel = parseFloat(document.getElementById('ac_vel').value) || 0;
+        let area = parseFloat(document.getElementById('ac_area').value) || 0;
+        let powerkW = parseFloat(document.getElementById('ac_power').value) || 0;
+        let powerW = powerkW * 1000;
+
+        let hIn = calcEnthalpy(tIn, rhIn, Patm);
+        let hOut = calcEnthalpy(tOut, rhOut, Patm);
+        let twbIn = calcWetBulb(tIn, rhIn);
+
+        let Q = vel * area; 
+        let rhoIn;
+        if(document.querySelector('input[name="ac_densityMode"]:checked').value === 'constant') {
+            rhoIn = 1.16;
+        } else {
+            let vIn = calcSpecificVolume(tIn, rhIn, Patm);
+            rhoIn = 1 / vIn;
+        }
+
+        let mDot = rhoIn * Q; 
+        let capKW = mDot * (hIn - hOut); 
+        if(capKW < 0) capKW = 0; 
+        
+        let capBTU = capKW * 3412.1416;
+        let capTR = capBTU / 12000;
+        let eer = powerW > 0 ? (capBTU / powerW) : 0;
+
+        document.getElementById('results-ac').innerHTML = `
+            <div style="grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 8px;">
+                <div class="result-card ac-highlight" onclick="openModal('cap')"><span class="label" style="color:#bfdbfe;">Cooling Capacity (kW)</span><span class="val" style="font-size: 1.4rem;">${capKW.toFixed(2)}</span></div>
+                <div class="result-card ac-highlight" onclick="openModal('cap')"><span class="label" style="color:#bfdbfe;">Cooling Capacity (BTU/h)</span><span class="val" style="font-size: 1.4rem;">${capBTU.toLocaleString(undefined, {maximumFractionDigits:0})}</span></div>
+                <div class="result-card ac-highlight" onclick="openModal('cap')"><span class="label" style="color:#bfdbfe;">Tonnage (TR)</span><span class="val" style="font-size: 1.4rem;">${capTR.toFixed(2)}</span></div>
+                <div class="result-card" style="border: 2px solid #10b981; background: #ecfdf5;" onclick="openModal('eer')"><span class="label" style="color: #047857;">EER (BTU/W)</span><span class="val" style="color: #047857; font-size: 1.4rem;">${powerW > 0 ? eer.toFixed(2) : 'N/A'}</span></div>
+            </div>
+            <div style="grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px;">
+                ${createSingleCard('flow', 'Airflow Rate (Q)', Q.toFixed(3), 'm³/s')}
+                ${createSingleCard('flow', 'Mass Flow (ṁ)', mDot.toFixed(3), 'kg/s')}
+                ${createSingleCard('v', 'Air Density (ρ)', rhoIn.toFixed(4), 'kg/m³')}
+                ${createSingleCard('h', 'Δ Enthalpy (h1-h2)', (hIn - hOut).toFixed(2), 'kJ/kg')}
+            </div>
+        `;
+        document.getElementById('insights-ac').innerHTML = getInsightsHTML(tIn, rhIn, twbIn);
+    }
+
+    // ==== Page 3: CSV Data ====
+    function handleCSVUpload(event) {
+        let file = event.target.files[0];
+        if (!file) return;
+
+        Papa.parse(file, {
+            header: true, dynamicTyping: true, skipEmptyLines: true,
+            transformHeader: function(h) { return h ? h.trim() : ""; },
+            complete: function(results) {
+                if (!results || !results.data || results.data.length === 0) {
+                    alert("ไม่พบข้อมูลในไฟล์ CSV หรือไฟล์เสียหายครับ");
+                    return;
+                }
+                globalCSVData = results.data;
+                let headers = results.meta && results.meta.fields ? results.meta.fields : Object.keys(globalCSVData[0]);
+                
+                let selects = ['csv-col-temp', 'csv-col-rh', 'csv-col-x', 'csv-col-y'];
+                selects.forEach(id => {
+                    let sel = document.getElementById(id);
+                    if(sel) {
+                        sel.innerHTML = '';
+                        headers.forEach(h => {
+                            let opt = document.createElement('option');
+                            opt.value = h; opt.text = h; sel.appendChild(opt);
+                        });
+                    }
+                });
+
+                if(headers.length >= 2) {
+                    let xSel = document.getElementById('csv-col-temp');
+                    let ySel = document.getElementById('csv-col-y');
+                    if(xSel) xSel.selectedIndex = 1;
+                    if(ySel) ySel.selectedIndex = 1;
+                    let rhSel = document.getElementById('csv-col-rh');
+                    if(headers.length >= 3 && rhSel) rhSel.selectedIndex = 2;
+                }
+
+                document.getElementById('csv-mapping-section').style.display = 'block';
+                let slider = document.getElementById('csv-slider');
+                if(slider) {
+                    slider.max = globalCSVData.length > 0 ? globalCSVData.length - 1 : 0;
+                    slider.value = 0;
+                }
+
+                updateCSVChart();
+                updateCSVSlider();
+            }
+        });
+    }
+
+    function updateCSVChart() {
+        let xSel = document.getElementById('csv-col-x');
+        let ySel = document.getElementById('csv-col-y');
+        if(!xSel || !ySel) return;
+        
+        let xCol = xSel.value;
+        let yCol = ySel.value;
+        if(!xCol || !yCol || globalCSVData.length === 0) return;
+
+        let xData = getFormattedX(globalCSVData, xCol);
+        let yData = globalCSVData.map(row => {
+            let val = parseFloat(row[yCol]);
+            return isNaN(val) ? null : val;
+        });
+
+        let yDataClean = yData.filter(val => val !== null);
+        let yMin = Math.min(...yDataClean);
+        let yMax = Math.max(...yDataClean);
+        let yPadding = (yMax - yMin) * 0.15;
+        if(yPadding === 0) yPadding = 1;
+
+        let trace1 = {
+            x: xData, y: yData,
+            type: 'scatter', mode: 'lines',
+            line: { color: '#3b82f6', width: 2.5, shape: 'spline' },
+            fill: 'tozeroy', fillcolor: 'rgba(59, 130, 246, 0.1)',
+            name: 'Dataset'
+        };
+
+        let sVal = document.getElementById('csv-slider');
+        let currentIndex = sVal ? (parseInt(sVal.value) || 0) : 0;
+        
+        let trace2 = {
+            x: [xData[currentIndex]], y: [yData[currentIndex]],
+            type: 'scatter', mode: 'markers',
+            marker: { color: '#ef4444', size: 10, line: { color: '#fff', width: 2 } },
+            name: 'Current Point'
+        };
+
+        let layout = {
+            paper_bgcolor: 'transparent', plot_bgcolor: '#f8fafc',
+            margin: { l: 80, r: 30, t: 30, b: 50 },
+            xaxis: { title: xCol, gridcolor: '#e5e7eb', type: 'category' },
+            yaxis: { title: yCol, gridcolor: '#e5e7eb', automargin: true, range: [yMin - yPadding, yMax + yPadding] },
+            showlegend: false, hovermode: 'x unified'
+        };
+        Plotly.react('chart-csv', [trace1, trace2], layout, {responsive: true});
+    }
+
+    function updateCSVSlider() {
+        if(globalCSVData.length === 0) return;
+        
+        let sVal = document.getElementById('csv-slider');
+        let idx = sVal ? (parseInt(sVal.value) || 0) : 0;
+        
+        let tCol = document.getElementById('csv-col-temp') ? document.getElementById('csv-col-temp').value : null;
+        let rhCol = document.getElementById('csv-col-rh') ? document.getElementById('csv-col-rh').value : null;
+        let xCol = document.getElementById('csv-col-x') ? document.getElementById('csv-col-x').value : null;
+        let pInp = document.getElementById('csv_patm');
+        let Patm = pInp ? (parseFloat(pInp.value) || 101.325) : 101.325;
+
+        if(!tCol || !rhCol || !xCol) return;
+
+        let row = globalCSVData[idx];
+        let valDis = document.getElementById('csv-slider-val');
+        if(valDis) valDis.innerText = `Row: ${idx + 1} / ${globalCSVData.length} | ${xCol}: ${row[xCol]}`;
+
+        let T = parseFloat(row[tCol]) || 0;
+        let RH = parseFloat(row[rhCol]) || 0;
+
+        let Pw = calcPw(T, RH);
+        let W = calcW(T, RH, Patm);
+        let h = calcEnthalpy(T, RH, Patm);
+        let Tdp = calcDewPoint(T, RH);
+        let Twb = calcWetBulb(T, RH);
+        let v = calcSpecificVolume(T, RH, Patm);
+        let rho = 1 / v;
+
+        document.getElementById('results-csv').innerHTML = `
+            ${createSingleCard('csv_single', 'Temperature', T.toFixed(1), '°C')}
+            ${createSingleCard('csv_single', 'Humidity', RH.toFixed(1), '%')}
+            ${createSingleCard('Pw', 'Vapor Pressure', Pw.toFixed(3), 'kPa')}
+            ${createSingleCard('W', 'Humidity Ratio', W.toFixed(2), 'g/kg')}
+            ${createSingleCard('h', 'Enthalpy', h.toFixed(2), 'kJ/kg')}
+            ${createSingleCard('Tdp', 'Dew Point', Tdp.toFixed(1), '°C')}
+            ${createSingleCard('Twb', 'Wet Bulb', Twb.toFixed(1), '°C')}
+            ${createSingleCard('v', 'Air Density', rho.toFixed(4), 'kg/m³')}
+        `;
+
+        updateCSVChart(); 
+
+        let T_trail = [];
+        let W_trail = [];
+        let H_trail = [];
+        for(let i = 0; i <= idx; i++) {
+            let temp = parseFloat(globalCSVData[i][tCol]);
+            let rh = parseFloat(globalCSVData[i][rhCol]);
+            if(!isNaN(temp) && !isNaN(rh)) {
+                T_trail.push(temp); W_trail.push(calcW(temp, rh, Patm)); H_trail.push(calcEnthalpy(temp, rh, Patm));
+            }
+        }
+
+        let traces = getRHTracts(Patm);
+        traces.push(getComfortZoneTrace(Patm));
+        traces.push({ x: T_trail, y: W_trail, mode: 'lines', name: 'Path Trail', line: { color: '#94a3b8', width: 2, dash: 'dot' }, hoverinfo: 'none' });
+        traces.push({ x: [T], y: [W], mode: 'markers', name: 'Current State', marker: { size: 14, color: '#ec4899', symbol: 'star', line: { color: '#be185d', width: 2 } } });
+
+        let delta_h_csv = 0;
+        let annot = [];
+        if(H_trail.length > 0) {
+            delta_h_csv = Math.abs(H_trail[0] - H_trail[H_trail.length - 1]);
+            annot.push({
+                x: T_trail[0], y: W_trail[0] + 1.5,
+                text: `Δh = ${delta_h_csv.toFixed(2)} kJ/kg<br>(จากจุดเริ่มต้น)`, showarrow: false,
+                font: { color: '#2563eb', size: 12, weight: 'bold' },
+                bgcolor: 'rgba(255,255,255,0.9)', bordercolor: '#bfdbfe', borderpad: 4, borderwidth: 1
+            });
+        }
+
+        let layoutPsy = {
+            paper_bgcolor: 'transparent', plot_bgcolor: '#f8fafc',
+            xaxis: { title: 'Dry-Bulb Temp (°C)', range: [0, 45], gridcolor: '#e5e7eb' },
+            yaxis: { title: 'Hum. Ratio (g/kg)', range: [0, 30], gridcolor: '#e5e7eb', automargin: true },
+            margin: { l: 80, r: 20, t: 30, b: 50 },
+            showlegend: false, hovermode: 'closest', annotations: annot
+        };
+        Plotly.react('chart-csv-psy', traces, layoutPsy, {responsive: true});
+    }
+
+    // ==== Page 4: Compare CSV ====
+    function sortData(xArr, yArr, order) {
+        if (!xArr || !yArr) return {x: [], y: []}; 
+        let combined = xArr.map((x, i) => ({ x: x, y: parseFloat(yArr[i]) })).filter(item => !isNaN(item.y));
+        if(order === 'asc') combined.sort((a,b) => a.y - b.y);
+        else if(order === 'desc') combined.sort((a,b) => b.y - a.y);
+        return { x: combined.map(item => item.x), y: combined.map(item => item.y) };
+    }
+
+    function handleCompare1(event) {
+        let file = event.target.files[0];
+        if (!file) return;
+        Papa.parse(file, {
+            header: true, dynamicTyping: true, skipEmptyLines: true,
+            transformHeader: function(h) { return h ? h.trim() : ""; }, // Safety Trim
+            complete: function(results) {
+                if (!results || !results.data || results.data.length === 0) {
+                    alert("ไฟล์ CSV (1) ว่างเปล่าหรือไม่สามารถอ่านได้");
+                    return;
+                }
+                dataComp1 = results.data;
+                let headers = results.meta && results.meta.fields ? results.meta.fields : Object.keys(dataComp1[0]);
+                
+                let selects = ['comp-x1', 'comp-y1'];
+                selects.forEach(id => {
+                    let sel = document.getElementById(id);
+                    if(sel) {
+                        sel.innerHTML = '';
+                        headers.forEach(h => {
+                            let opt = document.createElement('option');
+                            opt.value = h; opt.text = h; sel.appendChild(opt);
+                        });
+                    }
+                });
+                
+                if(headers.length >= 2) {
+                    if(document.getElementById('comp-x1')) document.getElementById('comp-x1').selectedIndex = 0;
+                    if(document.getElementById('comp-y1')) document.getElementById('comp-y1').selectedIndex = 1;
+                } else if(headers.length === 1) {
+                    if(document.getElementById('comp-x1')) document.getElementById('comp-x1').selectedIndex = 0;
+                    if(document.getElementById('comp-y1')) document.getElementById('comp-y1').selectedIndex = 0;
+                }
+                
+                document.getElementById('comp-mapping1').style.display = 'block';
+                
+                let slider = document.getElementById('comp-slider1');
+                if(slider) {
+                    slider.max = dataComp1.length > 0 ? dataComp1.length - 1 : 0;
+                    slider.value = 0;
+                }
+                document.getElementById('comp-slider-container1').style.display = 'block';
+                
+                drawCompChart1();
+                updateCompareSummary();
+            }
+        });
+    }
+
+    function drawCompChart1() {
+        updateCompSlider1(); 
+    }
+
+    function updateCompSlider1() {
+        if(dataComp1.length === 0) return;
+        let xSelect = document.getElementById('comp-x1');
+        let ySelect = document.getElementById('comp-y1');
+        if(!xSelect || !ySelect) return;
+
+        let xCol = xSelect.value;
+        let yCol = ySelect.value;
+        if(!xCol || !yCol) return;
+
+        let sortSelect = document.getElementById('comp-sort1');
+        let sortOrder = sortSelect ? sortSelect.value : 'none';
+        
+        let slider = document.getElementById('comp-slider1');
+        let sliderIdx = slider ? (parseInt(slider.value) || 0) : 0;
+
+        let rawX = getFormattedX(dataComp1, xCol);
+        let rawY = dataComp1.map(row => row[yCol]);
+        let sorted = sortData(rawX, rawY, sortOrder);
+        
+        if(!sorted || !sorted.x) return;
+
+        if(slider) {
+            slider.max = sorted.x.length > 0 ? sorted.x.length - 1 : 0;
+            if(sliderIdx > slider.max) { sliderIdx = 0; slider.value = 0; }
+        }
+
+        let xVal = sorted.x[sliderIdx] !== undefined ? sorted.x[sliderIdx] : '';
+        let yVal = sorted.y[sliderIdx] !== undefined ? sorted.y[sliderIdx] : '';
+        let valDisplay = document.getElementById('comp-slider-val1');
+        if(valDisplay) valDisplay.innerText = `Point: ${sliderIdx + 1} / ${sorted.x.length} | X: ${xVal} | Y: ${yVal}`;
+
+        let trace1 = {
+            x: sorted.x, y: sorted.y,
+            type: 'scatter', mode: sortOrder === 'none' ? 'lines' : 'lines+markers',
+            line: { color: '#ef4444', width: 2, shape: sortOrder === 'none' ? 'spline' : 'linear' },
+            fill: 'tozeroy', fillcolor: 'rgba(239, 68, 68, 0.1)',
+            name: 'Dataset 1'
+        };
+
+        let trace2 = {
+            x: [sorted.x[sliderIdx]], y: [sorted.y[sliderIdx]],
+            type: 'scatter', mode: 'markers',
+            marker: { color: '#b91c1c', size: 12, line: { color: '#fff', width: 2 } },
+            name: 'Current Point'
+        };
+
+        let layout = {
+            paper_bgcolor: 'transparent', plot_bgcolor: '#f8fafc',
+            margin: { l: 80, r: 30, t: 30, b: 50 },
+            xaxis: { title: xCol, gridcolor: '#e5e7eb', type: 'category' }, // เปลี่ยน Type เป็น Category เพื่อล็อกชื่อแกนและเวลา
+            yaxis: { title: yCol, gridcolor: '#e5e7eb', automargin: true },
+            showlegend: false, hovermode: 'x unified'
+        };
+        Plotly.react('chart-comp1', [trace1, trace2], layout, {responsive: true});
+        updateCompareSummary();
+    }
+
+    function handleCompare2(event) {
+        let file = event.target.files[0];
+        if (!file) return;
+        Papa.parse(file, {
+            header: true, dynamicTyping: true, skipEmptyLines: true,
+            transformHeader: function(h) { return h ? h.trim() : ""; },
+            complete: function(results) {
+                if (!results || !results.data || results.data.length === 0) {
+                    alert("ไฟล์ CSV (2) ว่างเปล่าหรือไม่สามารถอ่านได้");
+                    return;
+                }
+                dataComp2 = results.data;
+                let headers = results.meta && results.meta.fields ? results.meta.fields : Object.keys(dataComp2[0]);
+                
+                let selects = ['comp-x2', 'comp-y2'];
+                selects.forEach(id => {
+                    let sel = document.getElementById(id);
+                    if(sel) {
+                        sel.innerHTML = '';
+                        headers.forEach(h => {
+                            let opt = document.createElement('option');
+                            opt.value = h; opt.text = h; sel.appendChild(opt);
+                        });
+                    }
+                });
+                
+                if(headers.length >= 2) {
+                    if(document.getElementById('comp-x2')) document.getElementById('comp-x2').selectedIndex = 0;
+                    if(document.getElementById('comp-y2')) document.getElementById('comp-y2').selectedIndex = 1;
+                } else if(headers.length === 1) {
+                    if(document.getElementById('comp-x2')) document.getElementById('comp-x2').selectedIndex = 0;
+                    if(document.getElementById('comp-y2')) document.getElementById('comp-y2').selectedIndex = 0;
+                }
+                
+                document.getElementById('comp-mapping2').style.display = 'block';
+                
+                let slider = document.getElementById('comp-slider2');
+                if(slider) {
+                    slider.max = dataComp2.length > 0 ? dataComp2.length - 1 : 0;
+                    slider.value = 0;
+                }
+                document.getElementById('comp-slider-container2').style.display = 'block';
+                
+                drawCompChart2();
+                updateCompareSummary();
+            }
+        });
+    }
+
+    function drawCompChart2() {
+        updateCompSlider2();
+    }
+
+    function updateCompSlider2() {
+        if(dataComp2.length === 0) return;
+        let xSelect = document.getElementById('comp-x2');
+        let ySelect = document.getElementById('comp-y2');
+        if(!xSelect || !ySelect) return;
+
+        let xCol = xSelect.value;
+        let yCol = ySelect.value;
+        if(!xCol || !yCol) return;
+
+        let sortSelect = document.getElementById('comp-sort2');
+        let sortOrder = sortSelect ? sortSelect.value : 'none';
+        
+        let slider = document.getElementById('comp-slider2');
+        let sliderIdx = slider ? (parseInt(slider.value) || 0) : 0;
+
+        let rawX = getFormattedX(dataComp2, xCol);
+        let rawY = dataComp2.map(row => row[yCol]);
+        let sorted = sortData(rawX, rawY, sortOrder);
+        
+        if(!sorted || !sorted.x) return;
+
+        if(slider) {
+            slider.max = sorted.x.length > 0 ? sorted.x.length - 1 : 0;
+            if(sliderIdx > slider.max) { sliderIdx = 0; slider.value = 0; }
+        }
+
+        let xVal = sorted.x[sliderIdx] !== undefined ? sorted.x[sliderIdx] : '';
+        let yVal = sorted.y[sliderIdx] !== undefined ? sorted.y[sliderIdx] : '';
+        let valDisplay = document.getElementById('comp-slider-val2');
+        if(valDisplay) valDisplay.innerText = `Point: ${sliderIdx + 1} / ${sorted.x.length} | X: ${xVal} | Y: ${yVal}`;
+
+        let trace1 = {
+            x: sorted.x, y: sorted.y,
+            type: 'scatter', mode: sortOrder === 'none' ? 'lines' : 'lines+markers',
+            line: { color: '#10b981', width: 2, shape: sortOrder === 'none' ? 'spline' : 'linear' },
+            fill: 'tozeroy', fillcolor: 'rgba(16, 185, 129, 0.1)',
+            name: 'Dataset 2'
+        };
+
+        let trace2 = {
+            x: [sorted.x[sliderIdx]], y: [sorted.y[sliderIdx]],
+            type: 'scatter', mode: 'markers',
+            marker: { color: '#047857', size: 12, line: { color: '#fff', width: 2 } },
+            name: 'Current Point'
+        };
+
+        let layout = {
+            paper_bgcolor: 'transparent', plot_bgcolor: '#f8fafc',
+            margin: { l: 80, r: 30, t: 30, b: 50 },
+            xaxis: { title: xCol, gridcolor: '#e5e7eb', type: 'category' }, // เปลี่ยน Type เป็น Category
+            yaxis: { title: yCol, gridcolor: '#e5e7eb', automargin: true },
+            showlegend: false, hovermode: 'x unified'
+        };
+        Plotly.react('chart-comp2', [trace1, trace2], layout, {responsive: true});
+        updateCompareSummary();
+    }
+
+    function drawCombinedChart() {
+        let y1Select = document.getElementById('comp-y1');
+        let y2Select = document.getElementById('comp-y2');
+        if(!y1Select || !y2Select) return;
+
+        let y1Col = y1Select.value;
+        let y2Col = y2Select.value;
+        if(dataComp1.length === 0 || dataComp2.length === 0 || !y1Col || !y2Col) return;
+        
+        let sortSelect = document.getElementById('comp-sort-combined');
+        let sortOrder = sortSelect ? sortSelect.value : 'none';
+
+        let y1 = dataComp1.map(row => parseFloat(row[y1Col])).filter(val => !isNaN(val));
+        let y2 = dataComp2.map(row => parseFloat(row[y2Col])).filter(val => !isNaN(val));
+
+        if(sortOrder === 'asc') {
+            y1.sort((a,b) => a - b);
+            y2.sort((a,b) => a - b);
+        } else if(sortOrder === 'desc') {
+            y1.sort((a,b) => b - a);
+            y2.sort((a,b) => b - a);
+        }
+
+        let maxLen = Math.max(y1.length, y2.length);
+        if (maxLen === 0) return;
+        let xArr = Array.from({length: maxLen}, (_, i) => i + 1);
+
+        let trace1 = {
+            x: xArr.slice(0, y1.length), y: y1,
+            type: 'scatter', mode: 'lines',
+            line: { color: '#ef4444', width: 2 },
+            name: 'Dataset 1'
+        };
+
+        let trace2 = {
+            x: xArr.slice(0, y2.length), y: y2,
+            type: 'scatter', mode: 'lines',
+            line: { color: '#10b981', width: 2 },
+            name: 'Dataset 2',
+            fill: 'tonexty', fillcolor: 'rgba(59, 130, 246, 0.15)' 
+        };
+
+        let avg1 = y1.reduce((a,b)=>a+b,0) / y1.length;
+        let avg2 = y2.reduce((a,b)=>a+b,0) / y2.length;
+        let pDiff = (Math.abs(avg1 - avg2) / ((avg1+avg2)/2)) * 100;
+        
+        let yMaxVal = Math.max(Math.max(...y1), Math.max(...y2));
+        if (isNaN(yMaxVal) || !isFinite(yMaxVal)) yMaxVal = 1;
+
+        let yAxisTitle = y1Col === y2Col ? y1Col : `${y1Col} / ${y2Col}`;
+        let xAxisTitle = sortOrder === 'none' ? 'Data Point Index' : 'Data Point Index (Sorted)';
+
+        let layout = {
+            paper_bgcolor: 'transparent', plot_bgcolor: '#f8fafc',
+            margin: { l: 80, r: 30, t: 30, b: 40 },
+            xaxis: { title: xAxisTitle, gridcolor: '#e5e7eb' },
+            yaxis: { title: yAxisTitle, gridcolor: '#e5e7eb', automargin: true },
+            showlegend: true, legend: { orientation: 'h', y: -0.15 },
+            hovermode: 'x unified',
+            annotations: [{
+                x: maxLen / 2,
+                y: yMaxVal,
+                text: `Average Diff: ${pDiff.toFixed(2)}%`,
+                showarrow: false,
+                font: { size: 14, color: '#3b82f6', weight: 'bold' },
+                bgcolor: 'rgba(255,255,255,0.9)', bordercolor: '#3b82f6', borderpad: 4
+            }]
+        };
+
+        Plotly.react('chart-comp3', [trace1, trace2], layout, {responsive: true});
+    }
+
+    function updateCompareSummary() {
+        let y1Col = document.getElementById('comp-y1') ? document.getElementById('comp-y1').value : null;
+        let y2Col = document.getElementById('comp-y2') ? document.getElementById('comp-y2').value : null;
+
+        if(!y1Col || !y2Col || dataComp1.length === 0 || dataComp2.length === 0) {
+            document.getElementById('summary-compare').innerHTML = `<div style="text-align: center; color: var(--text-muted); padding: 20px; border: 1px dashed #cbd5e1; border-radius: 8px;">อัปโหลด 2 ไฟล์ CSV เพื่อดูผลเปรียบเทียบ</div>`;
+            return;
+        }
+
+        let y1Vals = dataComp1.map(r => parseFloat(r[y1Col])).filter(v => !isNaN(v));
+        let y2Vals = dataComp2.map(r => parseFloat(r[y2Col])).filter(v => !isNaN(v));
+
+        if(y1Vals.length === 0 || y2Vals.length === 0) return;
+
+        let avg1 = y1Vals.reduce((a,b)=>a+b,0) / y1Vals.length;
+        let max1 = Math.max(...y1Vals);
+        let min1 = Math.min(...y1Vals);
+        
+        let avg2 = y2Vals.reduce((a,b)=>a+b,0) / y2Vals.length;
+        let max2 = Math.max(...y2Vals);
+        let min2 = Math.min(...y2Vals);
+
+        let diffAvg = Math.abs(avg1 - avg2);
+        let percentDiff = (diffAvg / ((avg1 + avg2) / 2)) * 100;
+
+        // คำนวณ Delta เวลาที่แอร์ทำงาน
+        let workTime1 = y1Vals.length;
+        let workTime2 = y2Vals.length;
+
+        let threshold = 0;
+        let lowerY1 = y1Col.toLowerCase();
+        if (lowerY1.includes('power') || lowerY1.includes('w')) threshold = 10;
+        else if (lowerY1.includes('current') || lowerY1.includes('a')) threshold = 0.5;
+
+        if (threshold > 0) {
+            workTime1 = y1Vals.filter(v => v > threshold).length;
+            workTime2 = y2Vals.filter(v => v > threshold).length;
+        }
+
+        let deltaHtml = "";
+        if (workTime1 === 0 && workTime2 === 0) {
+            deltaHtml = `<div class="result-card full-width" style="background: #f1f5f9; border-color: #cbd5e1;"><span class="label">เวลาทำงาน (Working Time)</span><span class="val" style="font-size: 1rem; color: #475569;">ไม่พบช่วงที่แอร์ทำงาน (ค่า = 0)</span></div>`;
+        } else {
+            let timeDiff = Math.abs(workTime1 - workTime2);
+            let timePercentDiff = 0;
+
+            if (workTime2 > workTime1) {
+                timePercentDiff = (timeDiff / workTime1) * 100;
+                deltaHtml = `
+                    <div class="result-card full-width" style="background: #fee2e2; border-color: #fca5a5;">
+                        <span class="label" style="color: #991b1b;">🔥 ความต่างเวลาทำงาน (Delta Working Time)</span>
+                        <span class="val" style="color: #b91c1c; font-size: 1.1rem; line-height: 1.4;">
+                            แอร์ใน <u>ไฟล์ที่ 2</u> ทำงานนานกว่า <b>${timePercentDiff.toFixed(2)}%</b><br>
+                            <span style="font-size: 0.85rem; font-weight: normal; color: #7f1d1d;">(ตัวอย่าง: เดือนเมษายนอากาศร้อน แอร์จึงทำงานหนักและนานกว่า)</span>
+                        </span>
+                    </div>`;
+            } else if (workTime1 > workTime2) {
+                timePercentDiff = (timeDiff / workTime2) * 100;
+                deltaHtml = `
+                    <div class="result-card full-width" style="background: #e0f2fe; border-color: #7dd3fc;">
+                        <span class="label" style="color: #075985;">❄️ ความต่างเวลาทำงาน (Delta Working Time)</span>
+                        <span class="val" style="color: #0369a1; font-size: 1.1rem; line-height: 1.4;">
+                            แอร์ใน <u>ไฟล์ที่ 1</u> ทำงานนานกว่า <b>${timePercentDiff.toFixed(2)}%</b>
+                        </span>
+                    </div>`;
+            } else {
+                deltaHtml = `
+                    <div class="result-card full-width" style="background: #dcfce7; border-color: #86efac;">
+                        <span class="label" style="color: #166534;">✅ ความต่างเวลาทำงาน (Delta Working Time)</span>
+                        <span class="val" style="color: #15803d; font-size: 1.1rem;">เวลาทำงานทั้ง 2 ไฟล์เท่ากัน</span>
+                    </div>`;
+            }
+        }
+
+        document.getElementById('summary-compare').innerHTML = `
+            ${createSplitCard('comp_avg', 'Average (ค่าเฉลี่ย)', avg1.toFixed(2), avg2.toFixed(2))}
+            ${createSplitCard('comp_max', 'Max (ค่าสูงสุด)', max1.toFixed(2), max2.toFixed(2))}
+            ${createSplitCard('comp_min', 'Min (ค่าต่ำสุด)', min1.toFixed(2), min2.toFixed(2))}
+            ${createSingleCard('comp_diff', 'Avg Difference (ผลต่าง)', diffAvg.toFixed(2), '')}
+            ${createSingleCard('comp_pdiff', '% Difference (เปอร์เซ็นต์ต่างกัน)', percentDiff.toFixed(2), '%')}
+            ${deltaHtml}
+        `;
+
+        drawCombinedChart(); // อัปเดต Combined Chart เมื่อมีการเลือกข้อมูลใหม่
+    }
+
+    window.onload = function() { 
+        updatePsy(); 
+        updateAC();
+    };
+</script>
+
+</body>
+</html>
